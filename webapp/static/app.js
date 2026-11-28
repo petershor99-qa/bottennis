@@ -97,9 +97,11 @@
   }
 
   // Запрос с ограничением по времени: без него зависший ответ оставлял
-  // «Загрузку…» навсегда (v2.175.0)
+  // «Загрузку…» навсегда (v2.175.0). v2.221.0: таймер живёт до конца ЧТЕНИЯ
+  // ТЕЛА (read(resp) → Promise) — раньше снимался по заголовкам, и обрыв
+  // соединения после них оставлял экран на скелете без таймаута
   var FETCH_TIMEOUT_MS = 15000;
-  function timedFetch(url, opts) {
+  function timedFetch(url, opts, read) {
     var ctrl = window.AbortController ? new AbortController() : null;
     if (ctrl) opts.signal = ctrl.signal;
     return new Promise(function (resolve, reject) {
@@ -107,8 +109,11 @@
         if (ctrl) ctrl.abort();
         reject(new Error("Сервер не ответил. Попробуйте ещё раз."));
       }, FETCH_TIMEOUT_MS);
-      fetch(url, opts).then(function (r) { clearTimeout(timer); resolve(r); },
-        function (e) { clearTimeout(timer); reject(e); });
+      fetch(url, opts).then(function (r) {
+        (read ? read(r) : Promise.resolve(r)).then(
+          function (v) { clearTimeout(timer); resolve(v); },
+          function (e) { clearTimeout(timer); reject(e); });
+      }, function (e) { clearTimeout(timer); reject(e); });
     });
   }
 
@@ -393,8 +398,12 @@
     var a = el("div", "avatar avatar-" + (size || "md"), person.initial);
     a.style.setProperty("--hue", String((person.id * 47) % 360));
     loadPhoto(person.id, a);
-    // «Игрок недели» (v2.214.0): значок на аватаре, кроме совсем мелких
-    if (weekStar && person.id === weekStar.id && size !== "xs") a.appendChild(starBadge(person));
+    // «Игрок недели» (v2.214.0) и «Игрок месяца» (v2.221.0): значок на аватаре,
+    // кроме совсем мелких; у недели приоритет при совпадении
+    if (size !== "xs") {
+      if (weekStar && person.id === weekStar.id) a.appendChild(starBadge(person, "week"));
+      else if (monthStar && person.id === monthStar.id) a.appendChild(starBadge(person, "month"));
+    }
     return a;
   }
 
@@ -522,15 +531,20 @@
     if (!initData) return Promise.reject(statusError("Откройте приложение из бота.", 401));
     var hit = apiCache[path];
     if (hit && Date.now() - hit.t < CACHE_TTL_MS) return hit.p;
-    var p = timedFetch("api/" + path, { headers: { "Authorization": "tma " + initData } })
-      .then(function (resp) {
-        return resp.json().then(function (body) {
-          if (!resp.ok) throw statusError(body.error || "Не удалось загрузить данные.", resp.status);
-          return body;
+    var p = timedFetch("api/" + path, { headers: { "Authorization": "tma " + initData } },
+        function (resp) {
+          return resp.json().then(function (body) {
+            if (!resp.ok) throw statusError(body.error || "Не удалось загрузить данные.", resp.status);
+            return body;
+          });
+        })
+      .then(function (body) { return body; },
+        function (e) {
+          // v2.221.0: ошибка с .status — ответ сервера (statusError из read) — её
+          // текст показываем как есть; «нет связи» — только сетевые/таймаут-сбои
+          if (e && e.status) throw e;
+          throw e && /не ответил/.test(e.message) ? e : new Error("Нет связи с сервером. Попробуйте ещё раз.");
         });
-      }, function (e) {
-        throw e && /не ответил/.test(e.message) ? e : new Error("Нет связи с сервером. Попробуйте ещё раз.");
-      });
     apiCache[path] = { t: Date.now(), p: p };
     p.catch(function () { delete apiCache[path]; });
     return p;
@@ -568,7 +582,7 @@
       method: "POST",
       headers: { "Authorization": "tma " + initData, "Content-Type": "application/json" },
       body: JSON.stringify(body)
-    }).then(function (resp) {
+    }, function (resp) {
       return resp.json().then(function (b) {
         if (!resp.ok) throw new Error(b.error || "Не удалось сохранить.");
         return b;
@@ -5064,17 +5078,21 @@
     document.body.appendChild(layer);
   }
 
-  // «Игрок недели» (v2.214.0): значок на аватаре; id приходит с /api/me
+  // «Игрок недели» (v2.214.0) и «Игрок месяца» (v2.221.0): значки на аватаре; id приходит с /api/me
   var weekStar = null;
+  var monthStar = null;
 
-  function starBadge(person) {
+  function starBadge(person, kind) {
+    var isMonth = kind === "month";
     var b = el("button", "avatar-star");
     b.type = "button";
-    b.setAttribute("aria-label", "Игрок недели");
+    b.setAttribute("aria-label", isMonth ? "Игрок месяца" : "Игрок недели");
     b.appendChild(useIcon("medal"));
     b.addEventListener("click", function (e) {
       e.stopPropagation();
-      sheetOpen(null, "Игрок недели", "Прошлая неделя: " + weekStar.delta, "");
+      sheetOpen(null, isMonth ? "Игрок месяца" : "Игрок недели",
+        (isMonth ? "Прошлый месяц: " : "Прошлая неделя: ") +
+        (isMonth ? monthStar.delta : weekStar.delta), "");
     });
     return b;
   }
@@ -5337,7 +5355,11 @@
       tg.expand();
       // Свайп вниз при прокрутке не закрывает приложение (Telegram 7.7+, v2.171.0)
       if (tg.isVersionAtLeast && tg.isVersionAtLeast("7.7") && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
-      tg.onEvent("themeChanged", function () { applyTheme(); shell = null; render(true); });
+      tg.onEvent("themeChanged", function () {
+        // v2.220.0: сохранить скролл — иначе смена темы сбрасывала его наверх
+        if (renderedNav !== null) scrollPos[renderedNav] = window.scrollY;
+        applyTheme(); shell = null; render(true);
+      });
       tg.onEvent("fullscreenChanged", syncFullscreenClass);
       // v2.203.1: отступ под камерой — и когда Telegram открыл приложение сразу во весь
       // экран (события fullscreenChanged тогда нет) или поменял безопасную зону
@@ -5437,7 +5459,7 @@
   // сразу, параллельно с /api/me, — render() возьмёт их из кэша ответов
   var firstJobs = [];
   try { firstJobs = routeJobs(currentRoute()); } catch (e) { /* первый экран загрузит сам */ }
-  var meReady = api("me").then(function (d) { viewerId = d.id; weekStar = d.week_star || null; },
+  var meReady = api("me").then(function (d) { viewerId = d.id; weekStar = d.week_star || null; monthStar = d.month_star || null; },
     function () { viewerId = null; });
   var snap = currentRoute() === "" ? readHomeSnapshot() : null;
   if (snap) {

@@ -116,7 +116,7 @@ def test_year_route_season_and_badge_wired():
     month = (SRC / "21-month.js").read_text(encoding="utf-8")
     assert '(d.base || "month")' in month
     core = (SRC / "01-core.js").read_text(encoding="utf-8")
-    assert "starBadge(person)" in core
+    assert "starBadge(person, \"week\")" in core and "monthStar = d.month_star || null" in routes
     home = (SRC / "10-home.js").read_text(encoding="utf-8")
     assert "d.year_ready" in home and "m.route ||" in home
 
@@ -127,3 +127,28 @@ def test_snow_styles_respect_reduced_motion():
     assert "prefers-reduced-motion: reduce" in tail and "transform" in tail
     season = (SRC / "28-season.js").read_text(encoding="utf-8")
     assert "!reduceMotion" in season and "snowSeason(new Date())" in season
+
+
+# ── «Игрок месяца» (v2.221.0) ──────────────────────────────────────────────────
+
+async def test_month_star_prev_month_leader(db, monkeypatch):
+    _clock(monkeypatch, datetime(2026, 12, 15, 9, 0))   # декабрь; прошлый месяц — ноябрь
+    a, b, c = await _club(db)
+    nov = datetime(2026, 11, 10, 9, 0)
+    db.add_all([
+        _m(a, b, a.id, [(11, 5), (11, 7)], nov, rc=10.0),
+        _m(a, c, a.id, [(11, 5), (11, 7)], nov + timedelta(days=3), rc=12.0),
+        _m(a, b, a.id, [(11, 5), (11, 7)], nov + timedelta(days=6), rc=8.0),
+        _m(c, b, c.id, [(11, 3), (11, 4)], nov + timedelta(days=9), rc=30.0),     # у Вики только 1 матч
+    ])
+    await db.commit()
+    star = await api_star.month_star(db)
+    assert star["id"] == a.id and star["delta"] == "+30.0"
+
+
+async def test_month_star_ignores_other_months(db, monkeypatch):
+    _clock(monkeypatch, datetime(2026, 12, 15, 9, 0))
+    a, b, _ = await _club(db)
+    db.add(_m(a, b, a.id, [(11, 5), (11, 7)], datetime(2026, 10, 6, 9, 0), rc=10.0))   # октябрь
+    await db.commit()
+    assert await api_star.month_star(db) is None   # ноябрь пуст — звезды нет

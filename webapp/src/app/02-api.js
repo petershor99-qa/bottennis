@@ -30,15 +30,20 @@
     if (!initData) return Promise.reject(statusError("Откройте приложение из бота.", 401));
     var hit = apiCache[path];
     if (hit && Date.now() - hit.t < CACHE_TTL_MS) return hit.p;
-    var p = timedFetch("api/" + path, { headers: { "Authorization": "tma " + initData } })
-      .then(function (resp) {
-        return resp.json().then(function (body) {
-          if (!resp.ok) throw statusError(body.error || "Не удалось загрузить данные.", resp.status);
-          return body;
+    var p = timedFetch("api/" + path, { headers: { "Authorization": "tma " + initData } },
+        function (resp) {
+          return resp.json().then(function (body) {
+            if (!resp.ok) throw statusError(body.error || "Не удалось загрузить данные.", resp.status);
+            return body;
+          });
+        })
+      .then(function (body) { return body; },
+        function (e) {
+          // v2.221.0: ошибка с .status — ответ сервера (statusError из read) — её
+          // текст показываем как есть; «нет связи» — только сетевые/таймаут-сбои
+          if (e && e.status) throw e;
+          throw e && /не ответил/.test(e.message) ? e : new Error("Нет связи с сервером. Попробуйте ещё раз.");
         });
-      }, function (e) {
-        throw e && /не ответил/.test(e.message) ? e : new Error("Нет связи с сервером. Попробуйте ещё раз.");
-      });
     apiCache[path] = { t: Date.now(), p: p };
     p.catch(function () { delete apiCache[path]; });
     return p;
@@ -76,7 +81,7 @@
       method: "POST",
       headers: { "Authorization": "tma " + initData, "Content-Type": "application/json" },
       body: JSON.stringify(body)
-    }).then(function (resp) {
+    }, function (resp) {
       return resp.json().then(function (b) {
         if (!resp.ok) throw new Error(b.error || "Не удалось сохранить.");
         return b;

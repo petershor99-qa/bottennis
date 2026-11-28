@@ -113,8 +113,14 @@ async def snapshot_club_records(session: AsyncSession, exclude_match_id: int | N
     matches = [m for m in matches_r.scalars().all() if m.id != exclude_match_id and m.completed_at]
 
     players_r = await session.execute(select(Player))
+    # v2.221.0: пик — среди ИГРАВШИХ (как на экране «Рекордов клуба»,
+    # leaderboard.py): раньше регистрация без матчей с peak 1000 могла стать
+    # «держателем рекорда» и глушить пинги реального побития
+    played_ids = {m.challenger_id for m in matches} | {m.challenged_id for m in matches}
     peak: RecordValue | None = None
     for p in players_r.scalars().all():
+        if p.id not in played_ids:
+            continue
         value = p.peak_rating if p.peak_rating is not None else p.rating
         if peak is None or value > peak.value:
             peak = RecordValue(p.id, float(value))

@@ -43,7 +43,15 @@ class PhotoCache:
             logger.warning("Mini App: не удалось получить фото игрока", exc_info=True)
             return None
         self._items[key] = (now, data)
+        self._evict(now)
         return data
+
+    def _evict(self, now: float) -> None:
+        """v2.221.0: чистка протухших записей при вставке — раньше dict рос
+        без ограничений (каждая смена фото оставляла старый ключ навсегда)."""
+        stale = [k for k, (ts, _) in self._items.items() if now - ts >= PHOTO_TTL_SECONDS]
+        for k in stale:
+            self._items.pop(k, None)
 
     @staticmethod
     async def _download(bot: Bot, file_id: str) -> bytes | None:
