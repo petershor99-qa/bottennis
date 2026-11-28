@@ -257,7 +257,11 @@
       tg.expand();
       // Свайп вниз при прокрутке не закрывает приложение (Telegram 7.7+, v2.171.0)
       if (tg.isVersionAtLeast && tg.isVersionAtLeast("7.7") && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
-      tg.onEvent("themeChanged", function () { applyTheme(); shell = null; render(true); });
+      tg.onEvent("themeChanged", function () {
+        // v2.220.0: сохранить скролл — иначе смена темы сбрасывала его наверх
+        if (renderedNav !== null) scrollPos[renderedNav] = window.scrollY;
+        applyTheme(); shell = null; render(true);
+      });
       tg.onEvent("fullscreenChanged", syncFullscreenClass);
       // v2.203.1: отступ под камерой — и когда Telegram открыл приложение сразу во весь
       // экран (события fullscreenChanged тогда нет) или поменял безопасную зону
@@ -357,7 +361,7 @@
   // сразу, параллельно с /api/me, — render() возьмёт их из кэша ответов
   var firstJobs = [];
   try { firstJobs = routeJobs(currentRoute()); } catch (e) { /* первый экран загрузит сам */ }
-  var meReady = api("me").then(function (d) { viewerId = d.id; weekStar = d.week_star || null; },
+  var meReady = api("me").then(function (d) { viewerId = d.id; weekStar = d.week_star || null; monthStar = d.month_star || null; },
     function () { viewerId = null; });
   var snap = currentRoute() === "" ? readHomeSnapshot() : null;
   if (snap) {

@@ -20,6 +20,7 @@ from bot.utils import (
     get_career_matches,
     get_match_counts,
     match_rating_delta,
+    msk_hour_and_weekday,
     next_rank_threshold,
     pluralize_losses,
     pluralize_matches,
@@ -220,7 +221,9 @@ def _compute_player_stats(player, all_matches: list) -> dict:
     fav_format = format_counter.most_common(1)[0] if format_counter else None
 
     _day_names = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-    day_counter = Counter(m.completed_at.weekday() for m in all_matches if m.completed_at)
+    # v2.221.0: день недели по МСК, как во всём проекте (было — naive UTC: ночные
+    # матчи 00:00–02:59 МСК приписывались предыдущему дню недели)
+    day_counter = Counter(msk_hour_and_weekday(m.completed_at)[1] for m in all_matches if m.completed_at)
     if day_counter:
         _idx, best_day_count = day_counter.most_common(1)[0]
         best_day = _day_names[_idx]
@@ -245,7 +248,7 @@ def _compute_player_stats(player, all_matches: list) -> dict:
     for m in all_matches:
         if not m.completed_at:
             continue
-        wd = m.completed_at.weekday()
+        wd = msk_hour_and_weekday(m.completed_at)[1]   # v2.221.0: по МСК
         day_totals[wd] = day_totals.get(wd, 0) + 1
         if m.winner_id == player.id:
             day_wins[wd] = day_wins.get(wd, 0) + 1
