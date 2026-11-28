@@ -26,17 +26,21 @@
     document.body.appendChild(layer);
   }
 
-  // «Игрок недели» (v2.214.0): значок на аватаре; id приходит с /api/me
+  // «Игрок недели» (v2.214.0) и «Игрок месяца» (v2.221.0): значки на аватаре; id приходит с /api/me
   var weekStar = null;
+  var monthStar = null;
 
-  function starBadge(person) {
+  function starBadge(person, kind) {
+    var isMonth = kind === "month";
     var b = el("button", "avatar-star");
     b.type = "button";
-    b.setAttribute("aria-label", "Игрок недели");
+    b.setAttribute("aria-label", isMonth ? "Игрок месяца" : "Игрок недели");
     b.appendChild(useIcon("medal"));
     b.addEventListener("click", function (e) {
       e.stopPropagation();
-      sheetOpen(null, "Игрок недели", "Прошлая неделя: " + weekStar.delta, "");
+      sheetOpen(null, isMonth ? "Игрок месяца" : "Игрок недели",
+        (isMonth ? "Прошлый месяц: " : "Прошлая неделя: ") +
+        (isMonth ? monthStar.delta : weekStar.delta), "");
     });
     return b;
   }

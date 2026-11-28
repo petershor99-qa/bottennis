@@ -52,9 +52,11 @@
   }
 
   // Запрос с ограничением по времени: без него зависший ответ оставлял
-  // «Загрузку…» навсегда (v2.175.0)
+  // «Загрузку…» навсегда (v2.175.0). v2.221.0: таймер живёт до конца ЧТЕНИЯ
+  // ТЕЛА (read(resp) → Promise) — раньше снимался по заголовкам, и обрыв
+  // соединения после них оставлял экран на скелете без таймаута
   var FETCH_TIMEOUT_MS = 15000;
-  function timedFetch(url, opts) {
+  function timedFetch(url, opts, read) {
     var ctrl = window.AbortController ? new AbortController() : null;
     if (ctrl) opts.signal = ctrl.signal;
     return new Promise(function (resolve, reject) {
@@ -62,8 +64,11 @@
         if (ctrl) ctrl.abort();
         reject(new Error("Сервер не ответил. Попробуйте ещё раз."));
       }, FETCH_TIMEOUT_MS);
-      fetch(url, opts).then(function (r) { clearTimeout(timer); resolve(r); },
-        function (e) { clearTimeout(timer); reject(e); });
+      fetch(url, opts).then(function (r) {
+        (read ? read(r) : Promise.resolve(r)).then(
+          function (v) { clearTimeout(timer); resolve(v); },
+          function (e) { clearTimeout(timer); reject(e); });
+      }, function (e) { clearTimeout(timer); reject(e); });
     });
   }
 
@@ -348,8 +353,12 @@
     var a = el("div", "avatar avatar-" + (size || "md"), person.initial);
     a.style.setProperty("--hue", String((person.id * 47) % 360));
     loadPhoto(person.id, a);
-    // «Игрок недели» (v2.214.0): значок на аватаре, кроме совсем мелких
-    if (weekStar && person.id === weekStar.id && size !== "xs") a.appendChild(starBadge(person));
+    // «Игрок недели» (v2.214.0) и «Игрок месяца» (v2.221.0): значок на аватаре,
+    // кроме совсем мелких; у недели приоритет при совпадении
+    if (size !== "xs") {
+      if (weekStar && person.id === weekStar.id) a.appendChild(starBadge(person, "week"));
+      else if (monthStar && person.id === monthStar.id) a.appendChild(starBadge(person, "month"));
+    }
     return a;
   }
 

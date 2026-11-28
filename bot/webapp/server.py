@@ -431,7 +431,8 @@ async def chart(request, session, viewer):
 async def me(request, session, viewer):
     """id зрителя — для вкладки «Я» (страница сама его не знает)."""
     return {"id": viewer.id, "name": viewer.display_name,
-            "week_star": await api_star.week_star(session)}   # v2.214.0
+            "week_star": await api_star.week_star(session),   # v2.214.0
+            "month_star": await api_star.month_star(session)}  # v2.221.0
 
 
 async def photo(request, session, viewer):

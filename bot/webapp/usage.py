@@ -29,6 +29,9 @@ BOOT_FAIL_TEXT_MAX = 300
 WRITE_ATTEMPTS = 4
 WRITE_RETRY_DELAY = 0.15
 MAX_BOOT_MS = 120_000
+# v2.221.0: рейт-лимит счётчика экранов на игрока (защита от накрутки)
+TRACK_MAX_PER_MINUTE = 30
+_recent_tracks: dict[int, list[float]] = {}
 
 
 class UsageWriter:
@@ -37,9 +40,19 @@ class UsageWriter:
         self._pending: set[asyncio.Task] = set()
 
     def record(self, telegram_id: int, screen: str) -> bool:
-        """Поставить запись в очередь. False — имя экрана не подходит (не пишется)."""
+        """Поставить запись в очередь. False — имя экрана не подходит (не пишется)
+        или сработал рейт-лимит (v2.221.0: без него скрипт мог раздувать
+        usage_events и двигать плитки меню всему клубу)."""
         if not SCREEN_RE.match(screen):
             return False
+        # Рейт-лимит на игрока (по образцу log_client_error): щедрый — 30
+        # событий в минуту, лишние тихо отбрасываются
+        now = time.monotonic()
+        recent = [t for t in _recent_tracks.get(telegram_id, []) if now - t < 60]
+        if len(recent) >= TRACK_MAX_PER_MINUTE:
+            _recent_tracks[telegram_id] = recent
+            return False
+        _recent_tracks[telegram_id] = recent + [now]
         task = asyncio.create_task(self._write(telegram_id, f"app_{screen}"))
         self._pending.add(task)
         task.add_done_callback(self._pending.discard)
