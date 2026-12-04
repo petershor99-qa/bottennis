@@ -97,7 +97,7 @@ def _completed(
     """Завершённый матч (для db.add(...) напрямую в тестах). rc — rating_change,
     явный аргумент (не дефолт) — сигнатура унифицирована между test_handlers.py
     (было `rc` явным с самого начала) и test_boss_fight.py (было жёстко 5.0
-    внутри) — заход 2 рефактора тестовых хелперов, см. CLAUDE.md."""
+    внутри) — заход 2 рефактора тестовых хелперов, см. docs/HISTORY.md."""
     return Match(
         challenger_id=challenger.id, challenged_id=challenged.id,
         status=MatchStatus.completed, winner_id=winner_id,

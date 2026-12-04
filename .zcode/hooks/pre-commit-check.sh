@@ -22,11 +22,15 @@ case "$input" in
     case "$cmd" in
       *"git commit"*)
         # Tests run in the actual repo: cwd if it is a git repo, else the
-        # standard D: clone (sessions live in the G: Drive folder — no code
-        # there by design).
+        # local clone (sessions live in the G: Drive folder — no code there by
+        # design). Its path differs per computer, so each known one is tried:
+        # with a single hardcoded path the gate silently skipped on the second
+        # machine (found 2026-12-04).
         repo=$(git rev-parse --show-toplevel 2>/dev/null)
-        [ -z "$repo" ] && repo=/d/claude/bottennis
-        [ -d "$repo" ] || exit 0
+        [ -z "$repo" ] && for d in /d/claude/bottennis /f/projects/bottenis; do
+          [ -d "$d/.git" ] && repo=$d && break
+        done
+        [ -n "$repo" ] && [ -d "$repo" ] || exit 0
         cd "$repo" || exit 0
         if ! py -3.13 -m pytest -q >/tmp/zcode-precommit-pytest.log 2>&1; then
           printf 'pytest -q упал — коммит заблокирован. Смотри /tmp/zcode-precommit-pytest.log, почини и закоммить заново.' >&2
