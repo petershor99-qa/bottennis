@@ -128,8 +128,17 @@ def test_back_with_dead_history_falls_back_to_profile(browser, base_url):
 
 
 def test_year_story_before_december_is_closed(browser, base_url):
-    """v2.214.0: «Твой год» до 1 декабря — понятное сообщение и стрелка вперёд недоступна."""
-    page = open_page(browser, f"{base_url}/preview#/year/{__import__('datetime').date.today().year}")
+    """v2.214.0: «Твой год» до 1 декабря — понятное сообщение и стрелка вперёд недоступна.
+
+    «Год закрыт» решает сервер по настоящему календарю (`year_open`), а превью-сервер
+    у e2e один на прогон и живёт в отдельном процессе — подменить его часы из теста
+    нельзя. С 1 декабря текущий год открыт, и это состояние недостижимо: тест
+    пропускается до конца декабря (в декабре 2026 падал по таймауту, v2.222.0).
+    """
+    today = __import__("datetime").date.today()
+    if today.month == 12:
+        pytest.skip("с 1 декабря «Твой год» открыт — состояние «до декабря» недостижимо")
+    page = open_page(browser, f"{base_url}/preview#/year/{today.year}")
     page.wait_for_selector(".state", timeout=10000)
     assert "откроется 1 декабря" in page.inner_text("#app")
     assert page.locator(".day-arrow").last.is_disabled()
