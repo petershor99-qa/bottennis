@@ -1,6 +1,6 @@
 """
 Тесты счётчика использования экранов (bot/services/usage.py, bot/middleware.py) —
-этап 1 дорожной карты из CLAUDE.md.
+этап 1 дорожной карты из CLAUDE.md (описание этапа — в docs/HISTORY.md).
 """
 import logging
 from types import SimpleNamespace

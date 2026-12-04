@@ -81,13 +81,13 @@ git checkout -b feature/<short-kebab-description>
 Then:
 ```bash
 git add -A
-git commit -m "feat: <what, in Russian, matching the project's existing commit style>
-
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+git commit -m "feat: <what, in Russian, matching the project's existing commit style>"
 git push -u origin feature/<name>
 ```
 Match the terse, factual commit-message tone already in `git log` — no marketing
-language, state what changed and why in one or two lines.
+language, state what changed and why in one or two lines. No attribution trailers
+in commits or PR bodies: the repo's history has none, and a trailer naming another
+assistant would be inaccurate.
 
 ## Step 3 — PR into develop, wait for CI, merge
 
@@ -98,8 +98,6 @@ gh pr create --base develop --head feature/<name> --title "<Russian title>" --bo
 
 ## Тесты
 N тестов, CI зелёный.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
 )"
 ```
@@ -159,17 +157,24 @@ half-do and the one CLAUDE.md explicitly calls out as mandatory):
    there too, in the same terse style as its neighbors (the script only
    syncs numbers, not prose).
 
-3. **CLAUDE.md** — this is the one that needs judgment, not just find-replace:
+3. **CLAUDE.md** — this is the one that needs judgment, not just find-replace.
+   It must stay under 60,000 characters (`tests/test_docs_guards.py`; the
+   instruction loader stops reading at ~66k), so detailed rules live in
+   `docs/BUSINESS_RULES.md` — read it before adding to it:
    - Update the "Текущий статус" block's version numbers and test count.
    - If the feature introduced a new non-obvious business rule, invariant, or
-     "why we did it this way" decision — add a bullet to "Бизнес-правила" (или
-     "Запланировано на будущее" если это заход на будущее). Follow the voice
-     already there: state the decision, then *why*, in the same dense
-     parenthetical style as the surrounding bullets. Don't just describe *what*
-     the code does — that's derivable from reading it; the value of these
+     "why we did it this way" decision — add a bullet to `docs/BUSINESS_RULES.md`
+     ("Запланировано на будущее" in CLAUDE.md if it is a plan for the future).
+     Follow the voice already there: state the decision, then *why*, in the same
+     dense parenthetical style as the surrounding bullets. Don't just describe
+     *what* the code does — that's derivable from reading it; the value of these
      bullets is capturing *why*, especially anything a future session would
      otherwise have to rediscover by reading tests or git blame.
+   - In CLAUDE.md's "Бизнес-правила" — a one-line invariant only if the rule is
+     cross-cutting (it can be broken from anywhere, not just inside one feature).
    - If a file's responsibilities changed, touch its row in "Карта файлов" too.
+   - `AGENTS.md` is a byte-identical copy of CLAUDE.md (the same text for ZCode):
+     edit CLAUDE.md, then `cp CLAUDE.md AGENTS.md` — the guard test fails otherwise.
    - Never write the VPS host/IP/password here — see the warning above.
 
 Commit these four in the feature branch, before its PR into `develop` (since
@@ -194,8 +199,6 @@ gh pr create --base main --head develop --title "Release: vX.Y.Z — <short summ
 
 ## Тесты
 N тестов, CI зелёный.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
 )"
 ```
@@ -288,13 +291,23 @@ or claiming success you didn't actually check.
 ## Step 10 — Record the confirmed deploy
 
 Update CLAUDE.md's "Текущий статус" line to say prod is confirmed on the new
-version with today's date, commit and push directly to `develop`:
+version with today's date. A direct push to `develop` is rejected by the ruleset
+(since 2026-10-16), so the record goes through a PR like everything else — a
+`docs/*` branch, auto-merge:
 ```bash
-git add -A && git commit -m "docs: подтверждён деплой vX.Y.Z в прод
-
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
-git push origin develop
+git checkout develop && git pull --ff-only
+# правка строки «Готово» в CLAUDE.md, затем:
+cp CLAUDE.md AGENTS.md
+git checkout -b docs/deploy-<version>-confirmed
+git add -A && git commit -m "docs: подтверждён деплой vX.Y.Z в прод"
+git push -u origin docs/deploy-<version>-confirmed
+gh pr create --base develop --head docs/deploy-<version>-confirmed \
+  --title "docs: подтверждён деплой vX.Y.Z в прод" --body "<какие job'ы success>"
+gh pr merge <N> --auto --merge --delete-branch
+git checkout develop && git pull
 ```
+The record is documentation: it rides into `main` with the next release, there is
+nothing to deploy in it.
 
 Report back to the user with the version, what shipped, and that the deploy is
 confirmed — not just "PR merged."

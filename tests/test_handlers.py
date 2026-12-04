@@ -341,7 +341,7 @@ async def test_send_challenge_blocks_when_opponent_busy(db):
 
 
 async def test_send_challenge_race_closed_by_lock(db_factory):
-    """Регресс на гонку из CLAUDE.md «Известные ограничения» (закрыта
+    """Регресс на гонку из docs/HISTORY.md «Устранено (v2.135.0)» (закрыта
     asyncio.Lock в v2.135.0). Два вызова с ОБЩИМ соперником (Cara), запущенные
     через asyncio.gather на РАЗНЫХ сессиях одного движка (как две независимые
     сессии DatabaseMiddleware на два параллельных апдейта) — оба почти
