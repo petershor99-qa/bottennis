@@ -20,12 +20,18 @@ from bot.handlers.photo import PHOTO_ASK_TEXT, ask_photo_from_app
 from bot.states.states import PhotoStates
 from bot.webapp.server import create_app
 from tests.conftest import _player
-from tests.test_come_back import MONDAY, _club, _m
+from tests.test_come_back import MONDAY, NOW, _club, _m
 from tests.test_webapp import ADMIN, TOKEN, _init_data
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "webapp" / "src" / "app"
 CSS = (ROOT / "webapp" / "static" / "app.css").read_text(encoding="utf-8")
+
+
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch):
+    # История матчей привязана к MONDAY, поэтому часы должны быть из той же недели.
+    monkeypatch.setattr(ret, "_now", lambda: NOW)
 
 
 @pytest.fixture(autouse=True)
