@@ -40,6 +40,7 @@ from bot.utils import (
     most_throne_ascensions,
     msg_user,
     msk_day_start,
+    played_delta,
     pluralize_days,
     pluralize_defenses,
     pluralize_draws,
@@ -65,7 +66,7 @@ HALL_OF_FAME_PAGE_SIZE = 8
 # Расшифровка значков под таблицей (v2.148.0) — раньше нигде не объяснялась на экране
 LEADERBOARD_LEGEND = (
     "👑 чемпион · 🗡 претендент · 🌟 MVP месяца · 🔥 серия 3+ побед · "
-    "❄️ не играл 7+ дней · ▲▼ место за неделю"
+    "❄️ не играл 7+ дней · ▲▼ изменение места за неделю"
 )
 
 
@@ -83,6 +84,14 @@ async def _build_leaderboard_screen(session: AsyncSession, telegram_id: int):
     rows = await compute_leaderboard(session)
     if not rows:
         return "Пока нет сыгранных матчей. 🏓", back_to_menu_kb()
+
+    daily: dict[int, float] = {}
+    today = await session.scalars(select(Match).where(
+        Match.status == MatchStatus.completed, Match.completed_at >= msk_day_start(),
+    ))
+    for match in today:
+        for pid in (match.challenger_id, match.challenged_id):
+            daily[pid] = daily.get(pid, 0) + played_delta(match, pid)
 
     medals = ["🥇", "🥈", "🥉"]
     lines = ["🏆 <b>Рейтинг клуба:</b>\n"]
@@ -109,11 +118,17 @@ async def _build_leaderboard_screen(session: AsyncSession, telegram_id: int):
         else:
             pos_str = ""
         name = f"<b>{h(row.name)}</b>" if row.player_id == viewer_id else h(row.name)
+        day = ""
+        if row.player_id in daily:
+            delta = round(daily[row.player_id], 1)
+            day = f" 🟢 +{delta:g}" if delta > 0 else f" 🔴 −{abs(delta):g}" if delta < 0 else " ±0"
         lines.append(
-            f"{prefix} {name}{badge} — <b>{row.rating}</b> pts"
+            f"{prefix} {name}{badge} — <b>{row.rating}</b> pts{day}"
             f"  <i>({pluralize_matches(row.matches)}, {row.win_rate}%)</i>{pos_str}"
         )
 
+    if daily:
+        lines.append("\n🟢🔴 изменение рейтинга за сегодня")
     lines.append(f"\n<i>{LEADERBOARD_LEGEND}</i>")
     base = webapp_url_for(telegram_id)
     if base:

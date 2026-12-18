@@ -1394,3 +1394,11 @@ html.has-fs-toggle .screen-head { padding-right: 40px; }
 .dominant-value { font-size: 24px; font-weight: 800; line-height: 1.1; }
 .dominant-line { font-size: 13px; color: var(--hint); margin-top: 4px; }
 .move-badge { font-size: 12px; font-weight: 700; margin-left: auto; }
+
+.play-session { padding: 16px; overflow-wrap: anywhere; }
+.play-session h2 { font-size: 17px; margin: 0 0 4px; }
+.play-session .session-summary { display: block; margin: 14px 0 10px; font-size: 15px; }
+.play-session .session-line { font-size: 14px; line-height: 1.65; }
+.session-details { margin-top: 14px; }
+.session-details summary { cursor: pointer; }
+.session-details[open] summary { margin-bottom: 10px; }

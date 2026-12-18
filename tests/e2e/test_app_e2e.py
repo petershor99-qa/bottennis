@@ -9,7 +9,7 @@ from tests.e2e.conftest import open_page, wait_screen
 
 ROUTES = ["", "rating", "player/1", "player/1/matches", "player/1/achievements", "player/1/style",
           "player/3", "h2h/3", "pair/2/3", "pairs", "race", "records", "matches", "activity/club", "throne", "summary/day",
-          "summary/week", "summary/month", "when", "chronicle", "scores", "month", "usage"]
+          "summary/week", "summary/month", "when", "chronicle", "scores", "month", "usage", "notifications"]
 
 
 @pytest.mark.parametrize("width,dark", [(390, False), (390, True), (1100, False)],
@@ -343,4 +343,52 @@ def test_back_inside_app_still_uses_history(browser, base_url):
     wait_screen(page)
     page.wait_for_timeout(300)
     assert page.evaluate("location.hash") == "#/"
+    page.context.close()
+
+
+def test_compare_and_notifications_on_small_phone(browser, base_url):
+    page = open_page(browser, f"{base_url}/preview#/player/3", width=320, touch=True)
+    page.get_by_text("Сравнить с другим игроком", exact=True).tap(timeout=10000)
+    page.locator(".compare-list .row").filter(has_not_text="Ты").first.tap(timeout=5000)
+    page.wait_for_function("location.hash.startsWith('#/pair/3/')", timeout=5000)
+    wait_screen(page)
+    assert not page.locator(".state-error").count()
+    page.evaluate("location.hash = '#/notifications'")
+    page.get_by_text("Каждый день в 21:30").wait_for(timeout=5000)
+    switch = page.get_by_role("switch").first
+    initial = switch.get_attribute("aria-checked")
+    switch.tap()
+    page.wait_for_function("v => document.querySelector('[role=switch]').ariaChecked !== v && "
+                           "!document.querySelector('[role=switch]').disabled", arg=initial, timeout=5000)
+    assert switch.get_attribute("aria-checked") != initial
+    page.wait_for_timeout(400)  # Повторный тап за 350 мс отсекает tapGuard.
+    switch.tap()
+    page.wait_for_function("v => document.querySelector('[role=switch]').ariaChecked === v", arg=initial, timeout=5000)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    assert not page.errors
+    page.context.close()
+
+
+def test_session_opens_only_its_matches(browser, base_url):
+    page = open_page(browser, f"{base_url}/preview#/player/1", width=360, touch=True)
+    # Стабильная сессия для UI независимо от случайных дат в превью.
+    def session_response(route):
+        response = route.fetch()
+        data = response.json()
+        data["session"] = {"title": "🏓 Последняя игровая сессия", "time": "Сегодня, 12:00–12:30",
+                           "summary": "2 матча · 2 победы", "lines": ["🎯 Победы: 100%"],
+                           "button": "Посмотреть матчи",
+                           "matches": [{"id": i, "opponent": "Игрок", "result": "w", "score": "11:5",
+                                        "date": "12.12", "delta": "+5"} for i in (96, 95)]}
+        route.fulfill(response=response, json=data)
+
+    page.route("**/api/player/1", session_response)
+    page.reload()
+    page.locator(".session-details summary").tap(timeout=8000)
+    assert page.locator(".session-details .match-row:visible").count() == 2
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.locator(".session-details .match-row").first.tap()
+    page.wait_for_function("location.hash === '#/match/96'", timeout=5000)
+    wait_screen(page)
+    assert not page.errors
     page.context.close()

@@ -148,17 +148,6 @@ async def _build_challenge_screen(session: AsyncSession, telegram_id: int):
     # Ранг — единый для всех экранов: только среди игравших (как на лидерборде)
     rank_map = compute_ranks(players, match_count_map, champion_id=champion_id)
 
-    greeting = random_challenge_greeting()
-    if current_player and current_player.id in rank_map:
-        my_rank = rank_map[current_player.id]
-        header = (
-            f"{greeting}\n"
-            f"Твой рейтинг: <b>{round(current_player.rating)}</b> pts "
-            f"(#{my_rank} из {len(rank_map)})"
-        )
-    else:
-        header = greeting
-
     # Ярлык прямого вызова на босс-файт — только на экране самого претендента, и
     # только если пара реально может сыграть (не под блоком реванша после
     # прошлого боссфайта) — иначе тап вёл бы в тупик с алертом.
@@ -183,12 +172,30 @@ async def _build_challenge_screen(session: AsyncSession, telegram_id: int):
     # лидерборде (leaderboard.py).
     others = _pin_champion(others, champion_id)
 
+    recent = player_matches_map.get(current_player.id, []) if current_player else []
+    last_id = None
+    if recent:
+        last = recent[0]
+        last_id = last.challenged_id if last.challenger_id == current_player.id else last.challenger_id
+
+    shortcut = any(p.id == last_id for p in others) and not (boss_fight_target and last_id == boss_fight_target[0])
+    greeting = "🏓 <b>Кого вызываем?</b>" if shortcut else random_challenge_greeting()
+    if current_player and current_player.id in rank_map:
+        my_rank = rank_map[current_player.id]
+        header = (
+            f"{greeting}\n"
+            f"Твой рейтинг: <b>{round(current_player.rating)}</b> pts "
+            f"(#{my_rank} из {len(rank_map)})"
+        )
+    else:
+        header = greeting
+
     return header, players_list_kb(
         others, telegram_id,
         my_rating=my_rating, rank_map=rank_map,
         streak_map=streak_map, inactive_ids=inactive_ids,
         champion_id=champion_id, challenger_id=challenger_id,
-        boss_fight_target=boss_fight_target, mvp_id=mvp_id,
+        boss_fight_target=boss_fight_target, mvp_id=mvp_id, last_id=last_id,
     )
 
 
