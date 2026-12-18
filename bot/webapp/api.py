@@ -49,8 +49,11 @@ from bot.utils import (
     match_score_challenger_first,
     msk_day_start,
     pick_match_of_day,
+    played_delta,
     pluralize_days,
+    pluralize_draws,
     pluralize_losses,
+    pluralize_matches,
     pluralize_wins,
     rank_title,
 )
@@ -455,6 +458,7 @@ async def player_payload(session: AsyncSession, player: Player, viewer: Player) 
     return {
         "head": head,
         "card": card,
+        "session": _last_session(matches, player) if personal else None,
         "tiles": tiles,
         "last10": last10,
         "goals": goals,
@@ -664,6 +668,67 @@ async def activity_payload(session: AsyncSession, player: Player | None) -> dict
 
 
 # ── История, личные встречи, матчи клуба ──────────────────────────────────────
+
+def _last_session(matches: list[Match], player: Player) -> dict | None:
+    """История идёт от новых к старым. Ровно час ещё входит в сессию."""
+    group: list[Match] = []
+    for match in matches:
+        if not match.completed_at:
+            continue
+        if group and group[-1].completed_at - match.completed_at > timedelta(hours=1):
+            break
+        group.append(match)
+    if len(group) < 2:
+        return None
+
+    first = group[-1].completed_at + MSK_OFFSET
+    last = group[0].completed_at + MSK_OFFSET
+    today = (datetime.now(timezone.utc).replace(tzinfo=None) + MSK_OFFSET).date()
+    day = "Сегодня" if first.date() == today else first.strftime("%d.%m.%Y")
+    end = last.strftime("%H:%M" if first.date() == last.date() else "%d.%m.%Y %H:%M")
+    wins = draws = streak = best = 0
+    defeats: dict[int, int] = {}
+    opponents = {}
+    biggest = None
+    for m in group:
+        if m.winner_id == player.id:
+            wins += 1
+            streak += 1
+            best = max(best, streak)
+            for score in m.sets_data or []:
+                gap = score["w"] - score["l"]
+                if gap > 0 and (biggest is None or gap > biggest[0]):
+                    biggest = (gap, f"{score['w']}:{score['l']}")
+        else:
+            streak = 0
+            if m.winner_id is None:
+                draws += 1
+            else:
+                defeats[m.winner_id] = defeats.get(m.winner_id, 0) + 1
+                opponents[m.winner_id] = m.challenged if m.challenger_id == player.id else m.challenger
+    total = len(group)
+    counts = [pluralize_matches(total), pluralize_wins(wins), pluralize_losses(total - wins - draws)]
+    if draws:
+        counts.append(pluralize_draws(draws))
+    delta = round(sum(played_delta(m, player.id) for m in group), 1)
+    lines = [
+        f"📈 Рейтинг: {player.rating - delta:.1f} → {player.rating:.1f} ({_signed(delta)})",
+        f"🎯 Победы: {wins / total:.0%}",
+        f"🔥 Лучшая серия: {pluralize_wins(best)}",
+    ]
+    if biggest:
+        lines.append(f"🏆 Самая крупная победа: {biggest[1]}")
+    if defeats:
+        # При равенстве — соперник из более свежего поражения.
+        lines.append(f"⚔️ Самый сложный соперник: {opponents[max(defeats, key=defeats.get)].display_name}")
+    rows = []
+    for match in group:
+        row = _match_row(match, player.id)
+        row["delta"] = _signed(played_delta(match, player.id))
+        rows.append(row)
+    return {"title": "🏓 Последняя игровая сессия", "time": f"{day}, {first:%H:%M}–{end}",
+            "summary": " · ".join(counts), "lines": lines, "button": "Посмотреть матчи", "matches": rows}
+
 
 def _match_row(m: Match, player_id: int) -> dict:
     """Матч в перспективе player_id: соперник, исход, счёт, дельта."""
@@ -881,15 +946,15 @@ async def club_matches_payload(session: AsyncSession, offset: int, player_id: in
 
 def notifications_payload(player: Player) -> dict:
     """Экран «Рассылки»: те же сводки и то же хранение, что в боте (Справка → Рассылки)."""
-    from bot.services.digests import DIGEST_KINDS, muted_digests
+    from bot.services.digests import DIGEST_INTRO, DIGEST_KINDS, DIGEST_NOTE, DIGEST_TIMES, muted_digests
 
     muted = muted_digests(player)
     return {
         "title": "Рассылки",
-        "intro": "Нажми на строку, чтобы отключить или снова включить автосводку.",
-        "items": [{"key": key, "label": plain(label), "on": key not in muted} for key, label in DIGEST_KINDS],
-        "note": ("Личные уведомления (вызовы, результаты матчей, трон) и голосование за звания года "
-                 "отключить нельзя."),
+        "intro": DIGEST_INTRO,
+        "items": [{"key": key, "label": plain(label), "schedule": DIGEST_TIMES[key], "on": key not in muted}
+                  for key, label in DIGEST_KINDS],
+        "note": DIGEST_NOTE,
     }
 
 

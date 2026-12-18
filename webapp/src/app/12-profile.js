@@ -195,6 +195,21 @@
       c.appendChild(f);
     }
 
+    if (d.session) {
+      var session = d.session;
+      var recap = el("section", "card play-session");
+      recap.appendChild(el("h2", "name", session.title));
+      recap.appendChild(el("div", "sub", session.time));
+      recap.appendChild(el("strong", "session-summary", session.summary));
+      session.lines.forEach(function (line) { recap.appendChild(el("div", "session-line", line)); });
+      var details = el("details", "session-details");
+      details.appendChild(el("summary", "button button-quiet", session.button));
+      var games = el("ul", "list");
+      session.matches.forEach(function (m) { games.appendChild(matchRow(m, false)); });
+      details.appendChild(games);
+      recap.appendChild(details);
+      c.appendChild(recap);
+    }
     c.appendChild(trendCard(playerId));
 
     // Прогноз на чужом профиле (v2.177.0): шанс сразу, без перехода в «Ты против …»

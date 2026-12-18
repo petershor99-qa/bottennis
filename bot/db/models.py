@@ -74,6 +74,9 @@ class Match(Base):
     # [{"w": 11, "l": 7}, ...] — winner's score : loser's score per set
     sets_data: Mapped[list[dict] | None] = mapped_column(JSON)
     rating_change: Mapped[float | None]
+    # После применения нижней границы списание может быть меньше выигрыша.
+    challenger_delta: Mapped[float | None]
+    challenged_delta: Mapped[float | None]
     reminder_sent: Mapped[bool] = mapped_column(default=False)
     is_boss_fight: Mapped[bool] = mapped_column(default=False)  # ×2 к дельте, ничья запрещена
     created_at: Mapped[datetime | None] = mapped_column(

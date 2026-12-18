@@ -552,6 +552,7 @@ def _confirm_kb(match_id: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="✅ Всё верно", callback_data=f"confirm_{match_id}"),
         InlineKeyboardButton(text="✏️ Исправить", callback_data=f"redo_{match_id}"),
     )
+    b.row(InlineKeyboardButton(text="🔃 Поменять счёт местами", callback_data=f"swap_{match_id}"))
     b.row(InlineKeyboardButton(text="✖ Отменить", callback_data="cancel_report"))
     return b.as_markup()
 
@@ -573,7 +574,7 @@ async def cancel_report(callback: CallbackQuery, state: FSMContext):
 # требуют конкретное состояние и не пересекаются с StateFilter(None) на одном апдейте.
 
 @router.callback_query(
-    F.data.startswith(("finish_sets_", "undo_set_", "redo_", "confirm_")),
+    F.data.startswith(("finish_sets_", "undo_set_", "redo_", "confirm_", "fix_", "swap_", "review_", "restart_")),
     StateFilter(None),
 )
 async def fsm_reset_notice(callback: CallbackQuery):
@@ -683,7 +684,7 @@ BOSS_DRAW_TEXT = (
 )
 
 
-async def _confirmation(session: AsyncSession, match_id: int, sets_data: list) -> tuple[str, bool] | str:
+async def _confirmation(session: AsyncSession, match_id: int, sets_data: list, reporter_id: int | None) -> tuple[str, bool] | str:
     """Текст экрана «Проверь результат» и признак ничьей, либо причина отказа:
     "gone" — матч уже не активен, "boss_draw" — ничья в боссфайте. Общая часть
     кнопки «Завершить матч» и ввода всего счёта одним сообщением (v2.166.0)."""
@@ -697,6 +698,12 @@ async def _confirmation(session: AsyncSession, match_id: int, sets_data: list) -
     if is_draw and match.is_boss_fight:
         return "boss_draw"
 
+    if reporter_id not in (match.challenger_id, match.challenged_id):
+        return "gone"
+    opponent_id = match.challenged_id if reporter_id == match.challenger_id else match.challenger_id
+    opponent = await session.get(Player, opponent_id)
+    if opponent is None:
+        return "gone"
     sets_preview = "  ".join(f"{s['reporter']}:{s['opponent']}" for s in sets_data)
     if is_draw:
         summary = f"🤝 <b>Ничья</b> — {reporter_sets_won}:{opponent_sets_won} по партиям"
@@ -708,7 +715,8 @@ async def _confirmation(session: AsyncSession, match_id: int, sets_data: list) -
             f"<i>(Результат будет записан корректно)</i>"
         )
     text = (
-        f"📋 <b>Проверь результат:</b>\n\n"
+        f"📋 <b>Проверь результат</b>\n\n"
+        f"🏓 Соперник: {h(opponent.display_name)}\n"
         f"Счёт партий: <b>{sets_preview}</b>\n"
         f"{summary}\n\n"
         f"Всё верно?"
@@ -719,6 +727,9 @@ async def _confirmation(session: AsyncSession, match_id: int, sets_data: list) -
 @router.callback_query(F.data.startswith("finish_sets_"), MatchResultStates.entering_set_score)
 async def finish_sets(callback: CallbackQuery, state: FSMContext, session: AsyncSession):
     data = await state.get_data()
+    if not _current_form(callback, data) or data.get("editing") is not None:
+        await callback.answer("Некорректные данные.", show_alert=True)
+        return
     sets_data: list = data["sets_data"]
     match_id: int = data["match_id"]
 
@@ -726,7 +737,7 @@ async def finish_sets(callback: CallbackQuery, state: FSMContext, session: Async
         await callback.answer("Нет ни одной партии!", show_alert=True)
         return
 
-    result = await _confirmation(session, match_id, sets_data)
+    result = await _confirmation(session, match_id, sets_data, data.get("reporter_player_id"))
     if result == "gone":
         await state.clear()
         await cb_msg(callback).edit_text(
@@ -751,6 +762,9 @@ async def finish_sets(callback: CallbackQuery, state: FSMContext, session: Async
 @router.callback_query(F.data.startswith("undo_set_"), MatchResultStates.entering_set_score)
 async def undo_set(callback: CallbackQuery, state: FSMContext):
     data = await state.get_data()
+    if not _current_form(callback, data) or data.get("editing") is not None:
+        await callback.answer("Некорректные данные.", show_alert=True)
+        return
     sets_data: list = data["sets_data"]
     match_id: int = data["match_id"]
 
@@ -834,6 +848,9 @@ async def process_set_score(message: Message, state: FSMContext, session: AsyncS
     tokens = message.text.strip().replace("-", ":").split()
 
     # ── Пакетный ввод: несколько счётов через пробел ("11:7 9:11 11:8") ──────
+    if not tokens or (data.get("editing") is not None and len(tokens) != 1):
+        await message.answer("Введи счёт текстом, например <code>11:7</code>:")
+        return
     if len(tokens) > 1:
         if len(sets_data) + len(tokens) > MAX_SETS:
             await message.answer(
@@ -874,7 +891,7 @@ async def process_set_score(message: Message, state: FSMContext, session: AsyncS
         # Весь счёт одним сообщением («11-7 9-11 11-5» — так пишут все) —
         # сразу экран «Проверь результат», без лишнего «Завершить матч»
         # (v2.166.0, разбор usage: два подтверждения подряд на каждом матче).
-        result = await _confirmation(session, match_id, sets_data)
+        result = await _confirmation(session, match_id, sets_data, data.get("reporter_player_id"))
         if result == "gone":
             await state.clear()
             await message.answer(MATCH_GONE_TEXT, reply_markup=main_menu_kb(viewer_telegram_id=msg_user(message).id))
@@ -928,6 +945,28 @@ async def process_set_score(message: Message, state: FSMContext, session: AsyncS
         )
         return
 
+    editing = data.get("editing")
+    if editing is not None:
+        updated = sets_data.copy()
+        updated[editing] = {"reporter": my_score, "opponent": opp_score}
+        result = await _confirmation(session, match_id, updated, data["reporter_player_id"])
+        if result == "gone":
+            await state.clear()
+            await message.answer(MATCH_GONE_TEXT)
+            return
+        if result == "boss_draw":
+            sent = await message.answer(
+                f"{BOSS_DRAW_TEXT}\n\n{_sets_progress_text(updated)}",
+                reply_markup=after_set_kb(match_id, has_sets=True),
+            )
+        else:
+            text, is_draw = result
+            sent = await message.answer(text, reply_markup=_confirm_kb(match_id))
+            await state.update_data(is_draw=is_draw)
+            await state.set_state(MatchResultStates.confirming)
+        await state.update_data(sets_data=updated, editing=None, fsm_bot_message_id=sent.message_id)
+        return
+
     if len(sets_data) >= MAX_SETS:
         await message.answer(f"⚠️ Максимум {MAX_SETS} партий в матче.")
         return
@@ -946,10 +985,73 @@ async def process_set_score(message: Message, state: FSMContext, session: AsyncS
 
 # ── Step 4: подтверждение ─────────────────────────────────────────────────────
 
-@router.callback_query(F.data.startswith("redo_"), MatchResultStates.confirming)
-async def redo_result(callback: CallbackQuery, state: FSMContext):
+def _current_form(callback: CallbackQuery, data: dict) -> bool:
+    """Старые кнопки не должны менять другой матч или новую версию счёта."""
+    mid = data.get("fsm_bot_message_id")
+    action = cb_data(callback)
+    parts = action.split("_")
+    index = -2 if action.startswith("fix_") else -1
+    return (parts[index] == str(data.get("match_id"))
+            and (not isinstance(mid, int) or mid == cb_msg(callback).message_id))
+
+
+@router.callback_query(F.data.startswith(("redo_", "fix_", "swap_", "review_", "restart_")),
+                       StateFilter(MatchResultStates.confirming, MatchResultStates.entering_set_score))
+async def edit_result(callback: CallbackQuery, state: FSMContext, session: AsyncSession):
     data = await state.get_data()
+    action, _, *args = cb_data(callback).split("_")
     match_id = data["match_id"]
+    sets = data["sets_data"]
+    if (not _current_form(callback, data) or not sets
+            or (await state.get_state() != MatchResultStates.confirming.state
+                and (action != "review" or data.get("editing") is None))):
+        await callback.answer("Некорректные данные.", show_alert=True)
+        return
+    if action == "redo":
+        kb = InlineKeyboardBuilder()
+        for i, score in enumerate(sets):
+            kb.row(InlineKeyboardButton(
+                text=f"{i + 1} партия — {score['reporter']}:{score['opponent']}",
+                callback_data=f"fix_{match_id}_{i}",
+            ))
+        kb.row(InlineKeyboardButton(text="🔄 Ввести всё заново", callback_data=f"restart_{match_id}"))
+        kb.row(InlineKeyboardButton(text="« Назад", callback_data=f"review_{match_id}"))
+        await cb_msg(callback).edit_text("✏️ <b>Какую партию исправить?</b>", reply_markup=kb.as_markup())
+        await callback.answer()
+        return
+    if action == "fix":
+        if len(args) != 1 or not args[0].isdecimal() or int(args[0]) >= len(sets):
+            await callback.answer("Некорректные данные.", show_alert=True)
+            return
+        index = int(args[0])
+        score = sets[index]
+        kb = InlineKeyboardBuilder()
+        kb.row(InlineKeyboardButton(text="« Назад", callback_data=f"review_{match_id}"))
+        await cb_msg(callback).edit_text(
+            f"✏️ <b>Исправление партии {index + 1}</b>\n\nСейчас: <b>{score['reporter']}:{score['opponent']}</b>\n\n"
+            "Введи новый счёт — твои:соперника\nНапример: <code>11:9</code>", reply_markup=kb.as_markup(),
+        )
+        await state.update_data(editing=index)
+        await state.set_state(MatchResultStates.entering_set_score)
+        await callback.answer()
+        return
+    if action in ("swap", "review"):
+        if action == "swap":
+            sets = [{"reporter": p["opponent"], "opponent": p["reporter"]} for p in sets]
+        result = await _confirmation(session, match_id, sets, data["reporter_player_id"])
+        if result == "gone":
+            await state.clear()
+            await cb_msg(callback).edit_text(MATCH_GONE_TEXT)
+        elif result == "boss_draw":
+            await callback.answer(BOSS_DRAW_TEXT, show_alert=True)
+            return
+        else:
+            text, is_draw = result
+            await cb_msg(callback).edit_text(text, reply_markup=_confirm_kb(match_id))
+            await state.update_data(sets_data=sets, is_draw=is_draw, editing=None)
+            await state.set_state(MatchResultStates.confirming)
+        await callback.answer()
+        return
 
     await state.update_data(sets_data=[])
     await state.set_state(MatchResultStates.entering_set_score)
@@ -1275,6 +1377,9 @@ async def confirm_result(callback: CallbackQuery, session: AsyncSession, state: 
         await callback.answer("Некорректные данные.", show_alert=True)
         return
     data = await state.get_data()
+    if not _current_form(callback, data) or match_id != data.get("match_id"):
+        await callback.answer("Некорректные данные.", show_alert=True)
+        return
     sets_data: list = data["sets_data"]
     reporter_player_id: int = data["reporter_player_id"]
     is_draw: bool = data.get("is_draw", False)
@@ -1387,6 +1492,8 @@ async def confirm_result(callback: CallbackQuery, session: AsyncSession, state: 
         match.winner_id = None          # ничья
         match.sets_data = final_sets
         match.rating_change = challenger_delta  # знаковый: + или -
+        match.challenger_delta = round(challenger.rating - old_challenger_rating, 1)
+        match.challenged_delta = round(challenged.rating - old_challenged_rating, 1)
         match.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         await session.commit()
@@ -1536,6 +1643,8 @@ async def confirm_result(callback: CallbackQuery, session: AsyncSession, state: 
         match.winner_id = winner_db_id
         match.sets_data = final_sets
         match.rating_change = delta
+        match.challenger_delta = round(challenger.rating - old_challenger_rating, 1)
+        match.challenged_delta = round(challenged.rating - old_challenged_rating, 1)
         match.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         await session.commit()

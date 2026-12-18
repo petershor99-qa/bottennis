@@ -378,6 +378,7 @@ def players_list_kb(
     challenger_id: int | None = None,
     boss_fight_target: tuple | None = None,
     mvp_id: int | None = None,
+    last_id: int | None = None,
 ) -> InlineKeyboardMarkup:
     """boss_fight_target — (champion_id, champion_name[, champion_rating]),
     передаётся только когда зритель сам является текущим претендентом: первой
@@ -394,7 +395,8 @@ def players_list_kb(
             text=f"⚔️ БОСС-ФАЙТ — {bf_name}{rating}",
             callback_data=f"challenge_{bf_id}",
         ))
-    for p in players:
+    # Стабильная сортировка сохраняет порядок рейтинга остальных игроков.
+    for p in sorted(players, key=lambda p: p.id != last_id):
         if p.id == boss_id:
             continue
         if p.telegram_id != exclude_telegram_id:
@@ -415,7 +417,8 @@ def players_list_kb(
             else:
                 badge = ""
             b.row(InlineKeyboardButton(
-                text=f"{rank_str}{icon}{p.display_name}{badge}  ({round(p.rating)} pts)",
+                text=(f"🔁 Последний соперник — {p.display_name}{badge}" if p.id == last_id
+                      else f"{rank_str}{icon}{p.display_name}{badge}  ({round(p.rating)} pts)"),
                 callback_data=f"challenge_{p.id}",
             ))
     b.row(InlineKeyboardButton(text="« В меню", callback_data="back_to_menu"))
