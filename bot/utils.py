@@ -1424,6 +1424,12 @@ def compute_alltime_streak(matches_asc: list, player_id: int) -> int:
     return best
 
 
+def played_delta(match: Match, player_id: int) -> float:
+    """Фактическое изменение с v2.224.0. Для старых матчей доступна только расчётная дельта."""
+    actual = match.challenger_delta if player_id == match.challenger_id else match.challenged_delta
+    return match_rating_delta(match, player_id) if actual is None else actual
+
+
 def match_rating_delta(match: Match, player_id: int) -> float:
     """Возвращает изменение рейтинга игрока в матче (+ или -).
 

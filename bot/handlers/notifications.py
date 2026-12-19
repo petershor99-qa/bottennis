@@ -10,16 +10,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.db.models import Player
 from bot.keyboards.inline import notifications_kb
-from bot.services.digests import muted_digests, toggle_digest
+from bot.services.digests import DIGEST_INTRO, DIGEST_KINDS, DIGEST_NOTE, DIGEST_TIMES, muted_digests, toggle_digest
 from bot.utils import cb_data, cb_msg, get_player
 
 router = Router()
 
 NOTIFICATIONS_TEXT = (
-    "🔔 <b>Рассылки</b>\n\n"
-    "Нажми на строку, чтобы отключить 🔕 или снова включить ✅ автосводку.\n\n"
-    "<i>Личные уведомления (вызовы, результаты матчей, трон) и голосование за "
-    "звания года отключить нельзя.</i>"
+    f"🔔 <b>Рассылки</b>\n\n{DIGEST_INTRO}\n\n"
+    + "\n\n".join(f"<b>{label}</b>\n{DIGEST_TIMES[key]}" for key, label in DIGEST_KINDS)
+    + f"\n\n🕐 {DIGEST_NOTE}"
 )
 
 

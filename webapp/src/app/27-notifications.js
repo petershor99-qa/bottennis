@@ -8,6 +8,7 @@
       var li = el("li", "row row-switch");
       var body = el("div", "body");
       body.appendChild(el("div", "name", it.label));
+      body.appendChild(el("div", "sub", it.schedule));
       li.appendChild(body);
       var sw = el("button", "switch" + (it.on ? " is-on" : ""));
       sw.type = "button";

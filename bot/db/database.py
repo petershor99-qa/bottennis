@@ -34,6 +34,8 @@ async def _migrate_db() -> None:
     поэтому просто игнорируем ошибку если колонка уже есть.
     """
     migrations = [
+        "ALTER TABLE matches ADD COLUMN challenger_delta FLOAT",
+        "ALTER TABLE matches ADD COLUMN challenged_delta FLOAT",
         # v1.2.0
         "ALTER TABLE matches ADD COLUMN reminder_sent BOOLEAN NOT NULL DEFAULT 0",
         # v1.2.0

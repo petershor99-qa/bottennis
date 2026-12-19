@@ -15,7 +15,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
 from aiogram.filters import ExceptionTypeFilter
-from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.fsm.storage.memory import MemoryStorage, SimpleEventIsolation
 from aiogram.types import ErrorEvent
 
 from bot.db.database import async_session, init_db
@@ -114,7 +114,8 @@ async def main() -> None:
     # указывать его в каждом вызове send_message/edit_text. Защищает от класса
     # багов «забыл parse_mode → сырые теги / сломанный рендер».
     bot = Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-    dp = Dispatcher(storage=MemoryStorage())
+    # Правка счёта и подтверждение одного игрока не должны обгонять друг друга.
+    dp = Dispatcher(storage=MemoryStorage(), events_isolation=SimpleEventIsolation())
 
     dp.update.middleware(DatabaseMiddleware(async_session))
     # Пассивный счётчик открытий экранов (этап 1 дорожной карты) — своя
