@@ -1,37 +1,9 @@
-#!/usr/bin/env python3
-"""Синхронизирует счётчики тестов и достижений в README.md/TESTING.md с
-фактическими цифрами из pytest/ACHIEVEMENTS_LIST — самая частая ручная
-рутина в релизном флоу (grep+sed по нескольким файлам на каждый релиз;
-ловится не только руками — при отладке этого скрипта он же и нашёл
-реальный рассинхрон: код уже на 58/27 ачивок, часть доков ещё на 57/26).
+"""Обновить счётчики из единственного успешного прогона pytest.
 
-НЕ трогает CLAUDE.md — там оба числа встречаются и в исторических заметках
-("Запас теперь ýже (57 ачивок)" — точный снимок момента, когда решение
-принималось), и в форвард-ссылках, где слепая замена исказила бы смысл.
-CLAUDE.md остаётся на ручной/Клодовской сверке — см. шаг 4 в SKILL.md.
-
-ВАЖНО про безопасность замены: числа заменяются ТОЛЬКО внутри заранее
-известных, заякоренных фраз (см. PATTERNS ниже) — никогда не голым свипом
-"заменить все вхождения числа N в файле". При живой отладке голый
-`\bN\b`-свип по всему файлу один раз реально сломал не связанную фразу
-("напоминание через 24 часа" превратилось в "через 27 часа", когда
-скрипт синхронизировал число скрытых ачивок 24->27) — числа вроде 24-27
-слишком малы и слишком часто совпадают с чем-то посторонним в прозе,
-в отличие от количества тестов (трёхзначное, коллизий не было).
-
-Использование (из корня репозитория):
-    py -3.13 .claude/skills/release/scripts/sync_test_count.py       # Windows
-    python3 .claude/skills/release/scripts/sync_test_count.py        # Linux/macOS/облачные сессии
-
-Раньше жёстко вызывал `py -3.13` (Windows py-launcher) — на любой другой
-платформе (Linux-контейнер облачной сессии, macOS) команда просто не
-существует, скрипт падал `FileNotFoundError` ещё до первой попытки прогнать
-тесты (живой случай — см. RELEASE_NOTES.md/git log при отладке в облачной
-сессии). Теперь пробует по очереди несколько способов запустить pytest
-тем же интерпретатором, что уже используется для самого скрипта — так
-играть с версией Python не нужно вообще, и одна кодовая база работает
-одинаково что на Windows-компьютере разработчика, что в CI, что в облаке.
+Без аргументов запускает полную проверку один раз. После release-check
+передайте --report с его журналом из того же рабочего дерева.
 """
+import argparse
 import re
 import subprocess
 import sys
@@ -50,10 +22,10 @@ ROOT = Path(__file__).resolve().parents[4]  # .claude/skills/release/scripts/ ->
 # число — так замена никогда не заденет посторонний текст.
 TEST_COUNT_PATTERNS = [
     ("README.md", r"(сейчас их \*\*)\d+(\*\*)", "«сейчас их **N**»"),
-    ("README.md", r"(pytest -v -n auto +# )\d+( автотеста, ~1 минута)", "«# N автотеста, ~1 минута»"),
-    ("README.md", r"(\*\*)\d+( автотеста\*\* на `pytest`)", "«**N автотеста** на pytest»"),
-    ("README.md", r"(tests/ {22}# )\d+( автотеста \(юнит \+ хендлеры\))", "«# N автотеста (юнит + хендлеры)»"),
-    ("TESTING.md", r"(Сейчас \*\*)\d+( тест(?:а|ов)\*\*)", "«Сейчас **N тестов**»"),
+    ("README.md", r"(pytest -v -n auto +# )\d+( автотест(?:а|ов)?, ~1 минута)", "«# N автотеста, ~1 минута»"),
+    ("README.md", r"(\*\*)\d+( автотест(?:а|ов)?\*\* на `pytest`)", "«**N автотеста** на pytest»"),
+    ("README.md", r"(tests/ {22}# )\d+( автотест(?:а|ов)? \(юнит \+ хендлеры\))", "«# N автотеста (юнит + хендлеры)»"),
+    ("TESTING.md", r"(Сейчас \*\*)\d+( тест(?:а|ов)?\*\*)", "«Сейчас **N тестов**»"),
 ]
 
 ACHIEVEMENT_COUNT_PATTERNS = [
@@ -66,36 +38,22 @@ ACHIEVEMENT_TOTAL_HIDDEN_PATTERNS = [
 ]
 
 
-def _run_pytest() -> subprocess.CompletedProcess:
-    """Пробует запустить pytest по очереди несколькими способами и возвращает
-    первый результат, который вообще смог стартовать (FileNotFoundError —
-    команда не найдена, пробуем следующую; сам pytest после старта уже может
-    быть красным — это не повод пробовать другую команду, вывод разбирает
-    вызывающий). `sys.executable -m pytest` идёт первым: это тот же
-    интерпретатор, что уже запустил этот скрипт, — не нужно ни знать, ни
-    угадывать версию Python или наличие Windows py-launcher."""
-    candidates = [
-        [sys.executable, "-m", "pytest", "-q"],
-        ["py", "-3.13", "-m", "pytest", "-q"],
-        ["python3", "-m", "pytest", "-q"],
-    ]
-    last_error = None
-    for cmd in candidates:
-        try:
-            return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-        except FileNotFoundError as e:
-            last_error = e
-            continue
-    raise RuntimeError(f"Не нашлось рабочей команды для запуска pytest: {last_error}")
-
-
 def get_current_test_count() -> int:
-    result = _run_pytest()
-    match = re.search(r"(\d+) passed", result.stdout)
-    if not match:
-        print("Не удалось распарсить число тестов из вывода pytest — тесты красные?", file=sys.stderr)
-        print(result.stdout[-3000:], file=sys.stderr)
-        sys.exit(1)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--report", type=Path)
+    args = parser.parse_args()
+    if args.report:
+        log = args.report.read_text(encoding="utf-8-sig")
+    else:
+        result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-n", "auto"],
+                                cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if result.returncode:
+            raise SystemExit(result.stdout[-2000:] or "pytest завершился с ошибкой")
+        log = result.stdout
+    summary = log.strip().splitlines()[-1] if log.strip() else ""
+    match = re.search(r"\b(\d+) passed\b", summary)
+    if not match or re.search(r"\b(failed|errors?|deselected|interrupted)\b", summary):
+        raise SystemExit("Нет успешного итогового отчёта pytest")
     return int(match.group(1))
 
 
@@ -114,9 +72,17 @@ def apply_single_group(new_value: int, patterns: list[tuple[str, str, str]]) -> 
     for filename, pattern, label in patterns:
         path = ROOT / filename
         text = path.read_text(encoding="utf-8")
-        new_text, n = re.subn(pattern, rf"\g<1>{new_value}\g<2>", text)
+        def render(m):
+            suffix = m[2]
+            if patterns is TEST_COUNT_PATTERNS:
+                tail = new_value % 10
+                ending = "ов" if 11 <= new_value % 100 <= 14 or tail not in (1, 2, 3, 4) else "" if tail == 1 else "а"
+                suffix = re.sub(r"^ (авто)?тест(?:а|ов)?", lambda x: " " + (x[1] or "") + "тест" + ending, suffix)
+            return m[1] + str(new_value) + suffix
+
+        new_text, n = re.subn(pattern, render, text)
         if n:
-            path.write_text(new_text, encoding="utf-8")
+            path.write_text(new_text, encoding="utf-8", newline="\n")
             print(f"  {filename} [{label}]: обновлено")
             changed += n
         elif re.search(pattern.replace(r"\d+", r"\\d+", 1), text) is None:
@@ -131,7 +97,7 @@ def apply_double_group(new_total: int, new_hidden: int, patterns: list[tuple[str
         text = path.read_text(encoding="utf-8")
         new_text, n = re.subn(pattern, rf"\g<1>{new_total}\g<2>{new_hidden}\g<3>", text)
         if n:
-            path.write_text(new_text, encoding="utf-8")
+            path.write_text(new_text, encoding="utf-8", newline="\n")
             print(f"  {filename} [{label}]: обновлено")
             changed += n
     return changed
@@ -153,7 +119,7 @@ def main() -> None:
         "— это нормально, не ошибка).\n"
         "CLAUDE.md НЕ тронут — оба числа там соседствуют с историческим "
         "контекстом (версия момента принятия решения и т.п.), нужна сверка "
-        "вручную/через Клода, см. SKILL.md шаг 4."
+        "вручную/через Клода, см. SKILL.md."
     )
 
 
