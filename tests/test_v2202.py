@@ -176,7 +176,9 @@ def test_share_kinds_and_page_wiring():
     assert "var STORY_MS = 5000;" in month and "Удержи — пауза. Справа — дальше, слева — назад" in month
     assert 'shareButton("month"' in month and "storyCalendar(card)" in month
     home = (SRC / "10-home.js").read_text(encoding="utf-8")
-    assert "if (d.month_ready) monthReady(c, podiumNode, d.month_ready);" in home
+    assert "if (d.month_ready) monthReady(c, notices, d.month_ready);" in home
+    assert "if (d.year_ready) monthReady(c, notices, d.year_ready);" in home
+    assert home.index("c.appendChild(clubTiles(d.links))") < home.index("c.appendChild(notices)")
     routes = (SRC / "90-routes.js").read_text(encoding="utf-8")
     assert 'api("summary/" + m[1] + (date ? "?date=" + date : ""))' in routes
 

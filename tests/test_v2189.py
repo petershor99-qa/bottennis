@@ -157,7 +157,8 @@ def test_warm_runs_only_in_real_server():
 
 def test_long_lists_render_in_chunks():
     core = (SRC / "01-core.js").read_text(encoding="utf-8")
-    assert "function appendInChunks(list, items, make, step)" in core and "var LIST_STEP = 40;" in core
+    assert "function appendInChunks(list, items, make, step, chunks, key)" in core and "var LIST_STEP = 40;" in core
     assert "Показать ещё (" in core
+    assert "chunks[key] = end" in core and "chunks && chunks[key]" in core
     assert "appendInChunks(s.list, shown," in (SRC / "12-profile.js").read_text(encoding="utf-8")
     assert "appendInChunks(s.list, d.matches," in (SRC / "13-matches.js").read_text(encoding="utf-8")

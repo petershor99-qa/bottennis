@@ -1,10 +1,4 @@
-/* Mini App клуба. Дизайн согласован 10.10.2026, ослаблен по цвету в v2.162.0:
-   цвет допустим, когда он что-то значит — победа/поражение, уровни ачивок
-   (бронза, серебро, золото), корона чемпиона. Эмодзи по-прежнему нет, значки
-   только линейные.
-   Светлая тема: нативная, как настройки Telegram (серый фон, белые карточки),
-   цвета из themeParams там, где совпадают. Тёмная: тёмно-синий фон в духе
-   SingularityApp, своя палитра.
+/* Mini App клуба. Спортивная афиша, v2.225.0.
    Шрифт Raleway (static/fonts, OFL; с v2.180.0 урезан scripts/subset_font.py до
    знаков из unicode-range ниже). В нём нет табличных цифр (tnum), поэтому
    цифры исключены из unicode-range и берутся из системного шрифта. */
@@ -1402,3 +1396,117 @@ html.has-fs-toggle .screen-head { padding-right: 40px; }
 .session-details { margin-top: 14px; }
 .session-details summary { cursor: pointer; }
 .session-details[open] summary { margin-bottom: 10px; }
+
+/* v2.225.0 · Спортивная афиша. Схему по-прежнему выбирает Telegram. */
+:root {
+  --bg:#f4ecda; --card:#fffaf0; --text:#182f4b; --hint:#536071;
+  --accent:#a13830; --button:#a63b31; --button-text:#fff8e9;
+  --selected:#f5ded3; --divider:#182f4b26; --soft:#182f4b0d;
+  --win:#18634d; --loss:#a13830; --gold:#925b07; --them:#23649d;
+  --heat-0:#e7dfd1;
+}
+:root[data-theme="dark"] {
+  --bg:#122439; --card:#20364d; --text:#fff3dc; --hint:#c7cbd0;
+  --accent:#ffa092; --button:#af4439; --button-text:#fff8e9;
+  --selected:#384358; --divider:#f6e8cc29; --soft:#ffffff12;
+  --win:#92dab9; --loss:#ffa092; --them:#8acaff; --heat-0:#34475c;
+}
+.tabbar { background:#192f49; --accent:#ffa496; --hint:#d2dce6; }
+.tabbar .tab { min-height:46px; }
+.screen-title { font-size:clamp(23px,6vw,28px); overflow-wrap:anywhere; }
+.screen-title::before { content:""; display:inline-block; width:5px; height:.76em; margin:0 16px 0 2px;
+  background:var(--button); transform:skew(-14deg); box-shadow:8px 0 var(--text); }
+.screen-sub, .sub, .footnote, .badge-name, .tile-label, .eyebrow { font-weight:500; }
+.card, .list, .tile, .feed-card, .badges, .button { border-radius:10px; }
+.button, .pick-chip, .chip-btn, .more, .seg, .hero-photo-link, .hint-close { min-height:44px; }
+.pick-chip, .chip-btn, .hint-close { min-width:44px; }
+.chip-btn.is-active, .pick-chip.is-active { background:var(--button); color:var(--button-text); }
+.sheet { max-height:85vh; overflow:auto; }
+.tap:focus-visible, button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.club-group { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px; margin-top:8px; scroll-margin-block:50px 94px; }
+.club-group .group-title, .club-group .club-more { margin:0; }
+.club-tiles { grid-column:1/-1; gap:1px; border-radius:10px; overflow:hidden; background:var(--divider); }
+.club-tile { align-items:center; text-align:center; justify-content:center; border-radius:0; padding:9px 5px;
+  min-height:74px; gap:4px; overflow-wrap:anywhere; }
+.club-tile .ico { color:var(--text); }
+.club-tile-value { margin-top:0; }
+.podium-stand { padding-top:10px; color:#fff6e6; --hint:#eee4d4; --gold:#ffd678;
+  background:#101617 url("poster-gym.webp") center top/cover; border-radius:10px; overflow:hidden; }
+.podium-stand .podium-rating { color:#eee4d4; }
+.podium-stand .crown-slot .crown { background:url("poster-crown.webp") center/contain no-repeat; width:36px; height:36px; color:transparent; }
+.podium-stand .crown-slot { height:32px; }
+.poster-stand { width:100%; aspect-ratio:1166/378; position:absolute; bottom:0; overflow:hidden; pointer-events:none; }
+.poster-stand::before { content:""; position:absolute; width:128.05%; aspect-ratio:1493/640; top:-47.62%; left:-14.06%;
+  background:url("poster-stand.webp") center/100% 100% no-repeat;
+  clip-path:polygon(11.12% 47.4%,15.3% 41.5%,37.34% 41.5%,37.34% 35.4%,36.54% 35%,36.54% 33.2%,38.26% 28.65%,61.87% 28.65%,63.35% 33.2%,63.35% 35%,62.65% 35.4%,62.65% 49.3%,84.94% 49.3%,88.83% 55.8%,88.83% 57.1%,87.94% 57.5%,87.83% 86.55%,12.1% 86.55%,11.94% 49.5%,11.12% 49.3%); }
+.stand-classic .poster-stand { display:none; }
+.podium-stand:not(.stand-classic) .podium-1 .podium-step { aspect-ratio:380/378; }
+.podium-stand:not(.stand-classic) .podium-2 .podium-step { aspect-ratio:356/294; }
+.podium-stand:not(.stand-classic) .podium-3 .podium-step { aspect-ratio:356/246; }
+.player-card, .duel-poster { --text:#fff6e8; --hint:#e3e5e9; --accent:#ffd5b5; --win:#96e6c1; --loss:#ffab9c;
+  --soft:#ffffff15; --gold:#ffda8b; --divider:#ffffff35; color:var(--text);
+  background:linear-gradient(100deg,#101d30e6,#14243499),url("poster-rubber.webp") center/cover; }
+.player-card { padding:14px; }
+.player-card .hero-top { margin:0; align-items:center; }
+.player-card .hero-top .body { padding-top:0; overflow-wrap:anywhere; }
+.player-card .hero-top .avatar { box-shadow:0 0 0 2px #fff3dc; }
+.player-card .hero-rating { margin-top:6px; }
+.player-card .hero-photo-link { margin:0; }
+.player-card.compact { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+.player-card.compact .hero-top { min-width:0; gap:10px; }
+.player-card.compact .avatar { width:44px; height:44px; font-size:19px; flex-basis:44px; }
+.player-card.compact .hero-name { font-size:17px; }
+.player-card.compact .hero-value { font-size:24px; }
+.player-card.compact .hero-week, .player-card.compact .hero-streak, .player-card.compact .hero-photo-link,
+.player-card.compact .card-stats, .player-card.compact .share-btn { display:none; }
+.profile-tabs { z-index:4; background:var(--bg); border-radius:0; padding:0; gap:0; box-shadow:inset 0 -1px var(--divider); }
+.profile-tabs .seg { color:var(--hint); min-height:46px; font-size:clamp(14px,3.8vw,16px); min-width:0; }
+.profile-tabs .seg.is-active { color:var(--accent); background:none; font-weight:700; opacity:1; }
+.profile-tabs::after { content:""; position:absolute; left:2.5%; bottom:0; height:3px; width:20%; border-radius:3px 3px 0 0;
+  background:var(--accent); transform:translateX(var(--tab-shift,0%)); }
+.tab-body .group, .tab-body .badge-cell { scroll-margin-top:calc(58px + var(--top-safe,0px)); }
+.badge-search { width:100%; font:500 16px var(--font); color:var(--text); background:var(--card); padding:12px;
+  border-radius:10px; border:1px solid var(--divider); margin:4px 0 8px; }
+.badge-search::placeholder { color:var(--hint); }
+.badge-picks { display:flex; flex-wrap:wrap; gap:5px; }
+.badge-picks .chip-btn { flex:auto; padding:6px; }
+.badges { grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr)); }
+.badge-cell .badge-gold, .sheet .badge-gold { background-image:url("poster-gold.webp"); }
+.badge-cell .badge-silver, .sheet .badge-silver { background-image:url("poster-silver.webp"); }
+.badge-cell .badge-bronze, .sheet .badge-bronze { background-image:url("poster-bronze.webp"); }
+.badge-cell .badge:is(.badge-gold,.badge-silver,.badge-bronze), .sheet .badge:is(.badge-gold,.badge-silver,.badge-bronze) {
+  background-size:114%; background-position:center; background-color:transparent; color:#fff0d5; }
+.badge-cell .badge-earned, .sheet .badge-earned { background:#1b3249; color:#ffedc5; clip-path:polygon(50% 0,94% 24%,94% 76%,50% 100%,6% 76%,6% 24%); }
+.badge-cell .badge { width:60px; height:60px; }
+.badge-cell .badge-name { color:var(--text); font-size:13px; }
+.duel-poster { background:linear-gradient(#10161755,#101617a8),url("poster-gym.webp") center/cover; }
+.duel-poster .versus-score { position:relative; padding-top:44px; }
+.duel-poster .versus-score::before { content:""; position:absolute; inset:0 0 auto; height:50px; background:url("poster-duel.webp") center/contain no-repeat; }
+.versus-score { min-width:0; }
+.match-poster .versus-num { background:linear-gradient(#172b40 48%,#080f17 49% 51%,#20364d 52%); color:#fff3dc;
+  border-radius:5px; min-width:1em; text-align:center; padding:4px; font-size:clamp(27px,8vw,40px); }
+.match-poster:has(.mood-stamp) { padding-top:42px; }
+.player-card .share-btn { background:#ffffff15; color:#fff3dc; }
+.player-card .hero-top .body { min-width:0; }
+.player-card .hero-name { overflow-wrap:anywhere; }
+.player-card .card-stat-name { color:#eee7dc; }
+.duel-link { background:var(--card); color:var(--accent); border:1px solid var(--divider); }
+.recent-results .ico { width:21px; height:21px; vertical-align:middle; }
+.match-poster .is-winner .versus-name { color:var(--win); }
+.decider { box-shadow:inset 3px 0 var(--accent); }
+.recent-results { display:flex; gap:6px; margin-top:10px; }
+.recent-results button { flex:1; min-height:44px; font:700 15px var(--font); border:0; border-radius:8px; background:var(--soft); color:var(--text); cursor:pointer; }
+.recent-results .result-w { background:var(--win-soft); color:var(--win); }
+.recent-results .result-l { background:var(--loss-soft); color:var(--loss); }
+.event-art { display:none; flex:none; width:48px; height:48px; background:center/contain no-repeat; }
+.event-art.mood-blowout { display:block; background-image:url("poster-blowout.webp"); }
+.event-art.mood-boss { display:block; background-image:url("poster-crown.webp"); }
+.event-art.mood-comeback { display:block; background-image:url("poster-comeback.webp"); }
+.event-art.art-cup { display:block; background-image:url("poster-cup.webp"); }
+.trend-day { min-height:44px; border-top:1px solid var(--divider); }
+.reign-gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:10px; background:transparent; }
+.reign-gallery .row { background:var(--card); border:1px solid var(--gold-soft); border-radius:10px; }
+@media (prefers-reduced-motion:no-preference) {
+  .profile-tabs::after { transition:transform .22s cubic-bezier(.2,.7,.25,1); }
+  .poster-stand { animation:stand-rise .55s ease-out both; }
+}

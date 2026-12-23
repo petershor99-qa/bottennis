@@ -54,10 +54,10 @@
 
   var PERIODS = [["", "Всё время"], ["week", "7 дней"], ["month", "30 дней"], ["quarter", "90 дней"]];
 
-  function periodSwitch(onPick) {
+  function periodSwitch(onPick, selected) {
     var seg = el("div", "segmented segmented-flat");
     PERIODS.forEach(function (p, i) {
-      var b = el("button", "seg" + (i === 0 ? " is-active" : ""), p[1]);
+      var b = el("button", "seg" + (p[0] === selected ? " is-active" : ""), p[1]);
       b.type = "button";
       b.addEventListener("click", function () {
         if (b.classList.contains("is-active")) return;
@@ -99,7 +99,9 @@
     c.appendChild(header(d.title, d.players_label));
     if (d.empty) { emptyState(c, d.empty); return; }
     var area = el("div");
-    c.appendChild(periodSwitch(function (period) {
+    var saved = viewState(), navId = currentNav.id;
+    function showPeriod(period, restore) {
+      saved.period = period;
       area.textContent = "";
       if (!period) {
         area.appendChild(allTimeBoard);
@@ -109,6 +111,7 @@
       }
       area.appendChild(skeleton("body"));
       api("leaderboard?period=" + period).then(function (p) {
+        if (saved.period !== period) return;
         area.textContent = "";
         area.appendChild(el("p", "footnote footnote-top", "Кто больше всех набрал " + p.label + ". Вечный рейтинг не меняется."));
         if (p.empty) { emptyState(area, p.empty); return; }
@@ -116,8 +119,13 @@
         s.list.classList.add("board");
         p.rows.forEach(function (row) { s.list.appendChild(periodRow(row)); });
         area.appendChild(s);
-      }, function (err) { area.textContent = ""; emptyState(area, err.message, true, err); });
-    }));
+        if (restore) restoreAfterLoad(navId);
+      }, function (err) {
+        if (saved.period === period) { area.textContent = ""; emptyState(area, err.message, true, err); }
+      });
+    }
+    var picker = periodSwitch(showPeriod, saved.period || "");
+    c.appendChild(picker);
     c.appendChild(area);
     var board = section();
     var allTimeBoard = board;
@@ -149,6 +157,7 @@
     });
     c.appendChild(more);
     gestureHint(c, area);
+    if (saved.period) showPeriod(saved.period, true);
     var ids = d.rows.map(function (row) { return row.player_id; });
     if (pendingRise && mine && pendingRise > myRow.rank) {
       animateRise(c, mine, pendingRise, myRow.rank);

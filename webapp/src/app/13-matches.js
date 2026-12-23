@@ -99,7 +99,7 @@
   }
 
   function renderVersus(c, d) {
-    var card = el("div", "card versus");
+    var card = el("div", "card versus duel-poster");
     var row = el("div", "versus-row");
     var meName = d.pair ? d.me.name : "Ты";   // v2.193.0: пара глазами третьего
     var me = d.pair ? clickable(el("div", "versus-side"), "player/" + d.me.id) : el("div", "versus-side");
@@ -136,6 +136,25 @@
     c.appendChild(fc);
     if (!d.pair) c.appendChild(challengeButton(d.them.id));
 
+    if (d.matches && d.matches.length) {
+      var recent = el("div", "card recent-duel");
+      var label = el("div", "pair-top");
+      label.appendChild(el("span", "name", d.matches.length >= 5 ? "Последние 5 встреч" : "Последние матчи"));
+      if (d.matches.length > 1) label.appendChild(el("span", "sub", "Последняя справа"));
+      recent.appendChild(label);
+      var strip = el("div", "recent-results");
+      d.matches.slice(0, 5).reverse().forEach(function (m) {
+        var b = el("button", "result-" + m.result);
+        b.appendChild(icon({ w: "trending-up", l: "trending-down", d: "equal" }[m.result]));
+        b.type = "button";
+        b.setAttribute("aria-label", RESULT_WORDS[m.result] + " · " + m.date + " · " + m.score);
+        if (m.id) b.addEventListener("click", function () { go("match/" + m.id); });
+        else b.disabled = true;
+        strip.appendChild(b);
+      });
+      recent.appendChild(strip);
+      c.appendChild(recent);
+    }
     if (d.axes.length) {
       var ax = section("Стиль: " + (d.pair ? d.me.name : "ты") + " и " + d.them.name);
       var key = el("li", "row axis-key");
