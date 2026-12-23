@@ -67,6 +67,8 @@
       rows[i].li.classList.remove("is-playing");
       var s = d.sets[i];
       won[s.a > s.b ? "a" : "b"] += 1;
+      var leaf = s.a > s.b ? aNum : bNum;
+      if (leaf.animate) leaf.animate([{ transform: "rotateX(-80deg)" }, { transform: "rotateX(0)" }], 230);
       aNum.textContent = String(won.a);
       bNum.textContent = String(won.b);
     }
@@ -138,7 +140,7 @@
   function renderMatch(c, d) {
     var mood = matchMood(d);
     // штамп — над победителем (v2.185.0; раньше всегда справа)
-    var card = el("div", "card versus" + (mood ? " mood-" + mood + " stamp-" + d.winner : ""));
+    var card = el("div", "card versus match-poster" + (mood ? " mood-" + mood + " stamp-" + d.winner : ""));
     if (mood) card.appendChild(el("div", "mood-stamp", MOOD_LABELS[mood]));
     var row = el("div", "versus-row");
     function side(p, mine) {
@@ -170,6 +172,9 @@
     var rows = [];
     d.sets.forEach(function (st, i) {
       var li = el("li", "row set-row" + (replay ? "" : " stagger"));
+      if (i === d.sets.length - 1 && d.winner && d.sets.length > 1 && Math.abs(aSets - bSets) === 1) {
+        li.classList.add("decider");
+      }
       li.style.animationDelay = (i * 80) + "ms";
       var parts = [];
       li.appendChild(el("div", "set-n", String(i + 1)));
