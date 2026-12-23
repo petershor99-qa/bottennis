@@ -80,6 +80,20 @@
   // истории (матч → профиль → тот же матч открывался с середины). «Назад»
   // (кнопка Telegram, свайп) возвращает на запись со своим id — на то же место.
   var scrollPos = {};
+  // Состояние относится к записи истории, а не адресу. Новый вход начинает с чистого экрана.
+  var viewMemory = new Map();
+  function viewState() {
+    var id = currentNav.id;
+    if (!viewMemory.has(id)) {
+      if (viewMemory.size >= 60) viewMemory.delete(viewMemory.keys().next().value);
+      viewMemory.set(id, {});
+    }
+    return viewMemory.get(id);
+  }
+
+  function restoreAfterLoad(id) {
+    if (id === currentNav.id && currentNav.restore && scrollPos[id]) window.scrollTo(0, scrollPos[id]);
+  }
   var renderedRoute = null;
   var renderedNav = null;
   var currentNav = { id: null, restore: false };

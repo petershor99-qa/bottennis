@@ -20,14 +20,22 @@
 
   function renderClubMatches(c, d) {
     c.appendChild(header(d.title, d.subtitle));
+    var saved = viewState(), navId = currentNav.id, request = 0;
     var playerId = d.player_id === null || d.player_id === undefined ? null : d.player_id;
     var area = el("div");
 
-    function paint(data, chosen) {
+    function paint(data, chosen, restore) {
+      var version = request;
       area.textContent = "";
+      var subtitle = c.querySelector(".screen-sub");
+      if (subtitle) subtitle.textContent = data.subtitle;
       if (data.empty) { emptyState(area, data.empty); return; }
+      // Если с открытия списка сыграли ещё матч, старые страницы со сдвигом уже неверны.
+      var firstId = data.matches.length ? data.matches[0].id : null;
+      if (saved.firstId !== firstId) saved.pages = [];
+      saved.firstId = firstId;
       var groupsByDay = {};
-      var lists = [];
+
       function add(matches) {
         matches.forEach(function (m) {
           var key = m.day || m.date;
@@ -38,7 +46,7 @@
             sec.appendChild(ul);
             area.insertBefore(sec, moreBtn);
             groupsByDay[key] = ul;
-            lists.push(ul);
+
           }
           groupsByDay[key].appendChild(clubMatchCard(m));
         });
@@ -47,12 +55,20 @@
       area.appendChild(moreBtn);
       add(data.matches);
       var next = data.next_offset;
+      // После возврата воспроизводим только уже показанные страницы.
+      if (restore) (saved.pages || []).forEach(function (page) {
+        if (page.offset === next) { add(page.matches); next = page.next; }
+      });
+
       if (next !== null) {
         var btn = el("button", "button button-quiet", "Показать ещё");
         btn.type = "button";
         btn.addEventListener("click", function () {
           btn.disabled = true;
           api("matches?offset=" + next + (chosen ? "&player=" + chosen : "")).then(function (more) {
+            if (version !== request || !area.isConnected) return;
+            if (!saved.pages) saved.pages = [];
+            saved.pages.push({ offset: next, matches: more.matches, next: more.next_offset });
             add(more.matches);
             next = more.next_offset;
             btn.disabled = false;
@@ -61,29 +77,46 @@
         });
         area.appendChild(btn);
       }
+      if (restore) restoreAfterLoad(navId);
     }
 
+    function choose(id, restore) {
+      var version = ++request;
+      if (!restore) { saved.player = id; saved.pages = []; }
+      area.textContent = "";
+      area.appendChild(skeleton("body"));
+      api("matches" + (id ? "?player=" + id : "")).then(function (data) {
+        if (request === version) paint(data, id, restore);
+      }, function (err) {
+        if (request !== version) return;
+        area.textContent = "";
+        emptyState(area, err.message, true, err);
+      });
+    }
+    var selected = (d.players || []).some(function (p) { return p.id === saved.player; }) ? saved.player : playerId;
     if (!d.empty || playerId !== null) {
       var chips = el("div", "pick-bar");
       [{ id: null, name: "Все" }].concat(d.players || []).forEach(function (p) {
-        var b = el("button", "pick-chip" + ((p.id === playerId) ? " is-active" : ""), p.name);
+        var b = el("button", "pick-chip" + ((p.id === selected) ? " is-active" : ""), p.name);
         b.type = "button";
         b.addEventListener("click", function () {
           if (b.classList.contains("is-active")) return;
           haptic("select");
           [].forEach.call(chips.children, function (x) { x.classList.remove("is-active"); });
           b.classList.add("is-active");
-          area.textContent = "";
-          area.appendChild(skeleton("body"));
-          api("matches" + (p.id ? "?player=" + p.id : "")).then(function (data) { paint(data, p.id); },
-            function (err) { area.textContent = ""; emptyState(area, err.message, true, err); });
+          choose(p.id, false);
         });
         chips.appendChild(b);
       });
       if ((d.players || []).length > 1) c.appendChild(chips);
     }
     c.appendChild(area);
-    paint(d, playerId);
+    if (chips && chips.parentNode && selected) {
+      var active = chips.querySelector(".is-active");
+      if (active) chips.scrollLeft = active.offsetLeft - chips.offsetLeft - 8;
+    }
+    if (selected !== playerId) choose(selected, true);
+    else paint(d, playerId, saved.player === selected || saved.player === undefined);
   }
 
   // Витрина рекордов (v2.199.0, макет и тексты утверждены владельцем): главный
@@ -432,9 +465,10 @@
     if (timeline.length > 1) c.appendChild(timelineCard(timeline));
     if (d.reigns.length) {
       var s = section("Прошлые правления");
+      s.list.classList.add("reign-gallery");
       d.reigns.forEach(function (r) {
         var li = clickable(el("li", "row"), "player/" + r.player_id);
-        li.appendChild(icon("crown", "ico-lead ico-gold"));
+        li.appendChild(avatar({ id: r.player_id, initial: r.name.charAt(0) }, "md"));
         var body = el("div", "body");
         body.appendChild(el("div", "name", r.name));
         body.appendChild(el("div", "sub", r.period + " · " + r.duration));

@@ -117,7 +117,15 @@
     art.alt = "";
     art.setAttribute("aria-hidden", "true");
     art.decoding = "async";
-    art.src = PODIUM_ART;
+    // Подложка и контур в CSS. Старый прозрачный подиум — запасной вариант.
+    var stand = el("div", "poster-stand");
+    wrap.appendChild(stand);
+    if (!window.CSS || !CSS.supports("clip-path", "polygon(0 0,100% 0,0 100%)")) {
+      art.src = PODIUM_ART;
+      wrap.classList.add("stand-classic");
+    } else {
+      art.hidden = true;
+    }
     wrap.appendChild(art);
     [1, 0, 2].forEach(function (idx) {
       var p = items[idx];
@@ -194,7 +202,11 @@
     if (it.type === "match") {
       li = clickable(el("li", "feed-card feed-match"), "match/" + it.id);
       var tags = feedTags(it, featured);
-      if (tags) body.appendChild(tags);
+      if (tags) {
+        body.appendChild(tags);
+        var mood = tags.querySelector(".mood-tag");
+        if (mood) li.appendChild(el("span", "event-art " + mood.className.split(" ").pop()));
+      }
       body.appendChild(feedPlayers(it));
       var score = el("div", "feed-score");
       score.appendChild(setChips(it.sets, it.winner));
@@ -212,7 +224,7 @@
       if (it.target && it.reactions) body.appendChild(feedReactionBar(it.target, it.reactions));
     } else if (it.type === "record") {
       li = it.player ? clickable(el("li", "feed-card"), "player/" + it.player.id) : el("li", "feed-card");
-      li.appendChild(icon("trophy", "ico-lead ico-gold"));
+      li.appendChild(el("span", "event-art art-cup"));
       body.appendChild(el("div", "name", it.title));
       body.appendChild(el("div", "sub", [it.player ? it.player.name : "", it.value].filter(Boolean).join(" · ")));
       if (it.target && it.reactions) body.appendChild(feedReactionBar(it.target, it.reactions));
@@ -234,6 +246,9 @@
     var list = el("ul", "feed-list");
     wrap.appendChild(list);
     var state = { lastDay: null, offset: 0 };
+    var saved = viewState();
+    var anchor = JSON.stringify(items.map(function (item) { return [item.type, item.id, item.target, item.time]; }));
+    if (saved.feedAnchor !== anchor) { saved.feedAnchor = anchor; saved.batches = []; }
     function add(batch) {
       batch.forEach(function (it, i) {
         if (it.day !== state.lastDay) {
@@ -245,6 +260,7 @@
       state.offset += batch.length;
     }
     add(items);
+    saved.batches.forEach(function (page) { add(page.items); more = page.more; });
     if (more) {
       var btn = el("button", "more", "Показать ещё");
       btn.type = "button";
@@ -252,6 +268,8 @@
         haptic("select");
         btn.disabled = true;
         api("feed?offset=" + state.offset).then(function (page) {
+          if (!wrap.isConnected) return;
+          saved.batches.push(page);
           add(page.items);
           if (page.more) btn.disabled = false;
           else btn.remove();
@@ -295,10 +313,11 @@
       btn.addEventListener("click", function () {
         haptic("select");
         setOpen(!open);
+        if (open) wrap.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
         try { window.localStorage.setItem(CLUB_MORE_KEY, open ? "1" : "0"); } catch (e) { /* без памяти */ }
       });
       setOpen(open);
-      wrap.appendChild(btn);
+      wrap.insertBefore(btn, grid);
     }
     return wrap;
   }
@@ -473,7 +492,7 @@
   function renderHome(c, d) {
     c.appendChild(header("Клуб сегодня", d.today.label));
     if (d.empty) { emptyState(c, d.empty); return; }
-    firstRunHint(c);
+    // Подсказки идут после меню, чтобы не сдвигать пьедестал.
     checkSince(c);
     var homeCols = twoCols(c, false);
     var outer = c;
@@ -482,8 +501,6 @@
     c.appendChild(podiumNode);
     podiumMoves(podiumNode, d.podium);
     checkMeDot(d.me);
-    if (d.month_ready) monthReady(c, podiumNode, d.month_ready);
-    if (d.year_ready) monthReady(c, podiumNode, d.year_ready);   // v2.214.0
 
     var me = clickable(el("div", "card me-card"), "player/" + d.me.id);
     me.appendChild(avatar({ id: d.me.id, initial: d.me.initial }, "md"));
@@ -498,6 +515,11 @@
     // Меню клуба — сразу под кнопкой вызова (v2.212.0), «Цели недели» — после него: раньше плитки
     // оказывались только на второй странице экрана
     if (d.links.length) c.appendChild(clubTiles(d.links));
+    var notices = el("div", "home-notices");
+    c.appendChild(notices);
+    firstRunHint(notices);
+    if (d.month_ready) monthReady(c, notices, d.month_ready);
+    if (d.year_ready) monthReady(c, notices, d.year_ready);
     if (d.goals) c.appendChild(goalsBlock(d.goals));
     homeIconOffer(c);
 

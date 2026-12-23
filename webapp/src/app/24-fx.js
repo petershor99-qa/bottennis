@@ -33,6 +33,8 @@
   }
 
   function appBack() {
+    var sheet = document.querySelector(".sheet-wrap");
+    if (sheet) { sheet.remove(); return; }
     var fallback = backFallback(currentRoute());
     if (!canGoBack(navStack)) { location.replace(fallback); return; }
     var before = location.hash;

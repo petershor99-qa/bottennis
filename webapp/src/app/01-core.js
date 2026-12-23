@@ -211,12 +211,13 @@
   // рисовала все строки сразу (5000 элементов) — первые step, остальное по кнопке
   var LIST_STEP = 40;
 
-  function appendInChunks(list, items, make, step) {
+  function appendInChunks(list, items, make, step, chunks, key) {
     step = step || LIST_STEP;
     var at = 0;
     var more = null;
     function next() {
-      var end = Math.min(items.length, at + step);
+      var end = Math.min(items.length, Math.max(at + step, chunks && chunks[key] || 0));
+      if (chunks) chunks[key] = end;
       var frag = document.createDocumentFragment();
       for (; at < end; at++) frag.appendChild(make(items[at], at));
       if (more) list.insertBefore(frag, more); else list.appendChild(frag);

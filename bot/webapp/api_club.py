@@ -27,6 +27,7 @@ from bot.utils import (
     match_rating_delta,
     match_report,
     msk_day_start,
+    played_delta,
     pluralize_matches,
     pluralize_wins,
 )
@@ -306,6 +307,9 @@ async def chart_payload(session: AsyncSession, player: Player) -> dict:
         return {"name": player.display_name, "points": []}
     _labels, values = build_rating_series(rated, player.id, player.rating, limit=0)
     points = [{"d": (m.completed_at + MSK_OFFSET).strftime("%Y-%m-%d"), "v": v} for m, v in zip(rated, values)]
+    # Группируем по календарному дню МСК, включая несколько партий одной сессии.
+    for point, match in zip(points, rated):
+        point["delta"] = played_delta(match, player.id)
     return {"name": player.display_name, "id": player.id, "points": points}
 
 
@@ -332,6 +336,7 @@ async def achievements_extras(session: AsyncSession, player: Player) -> dict:
     per_ach = {}
     for a in ACHIEVEMENTS_LIST:
         info = {"rarity": f"есть у {owners.get(a.id, 0)} из {len(active)}" if active else ""}
+        info["rare"] = bool(active) and 0 < owners.get(a.id, 0) * 4 <= len(active)
         if a.id in dates:
             info["date"] = _msk_date(dates[a.id], "%d.%m.%y")
         per_ach[a.id] = info

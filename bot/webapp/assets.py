@@ -41,7 +41,9 @@ ASSET_TYPES = {
     # Тумба подиума на главной (v2.200.0, картинка владельца); версию в app.js подставляет get()
     "podium.webp": "image/webp",
 }
-_NO_GZIP = {"splash.webp", "throne.webp", "podium.webp"}   # уже сжато — gzip только тратит время
+_POSTER = ("gym", "stand", "rubber", "crown", "duel", "cup", "gold", "silver", "bronze", "comeback", "blowout")
+ASSET_TYPES.update({f"poster-{key}.webp": "image/webp" for key in _POSTER})
+_NO_GZIP = {key for key, mime in ASSET_TYPES.items() if mime == "image/webp"}   # уже сжато — gzip только тратит время
 IMMUTABLE = "public, max-age=31536000, immutable"
 _LINE_COMMENT = re.compile(rb"(?m)^[ \t]*//[^\n]*\n")
 
@@ -83,6 +85,11 @@ class Assets:
     def get(self, name: str) -> Asset:
         """Файл из памяти; перечитывается, если поменялся на диске."""
         mtime = self._mtime(name)
+        if name == "app.css":
+            for key in _POSTER:
+                path = f"poster-{key}.webp"
+                if (self.dir / path).exists():
+                    mtime = max(mtime, self._mtime(path))
         if name == "app.js":
             # app.js ссылается на icons.svg и podium.webp — их версии входят в app.js
             mtime = max(mtime, self._mtime("icons.svg"))
@@ -92,6 +99,13 @@ class Assets:
         if cached is not None and cached.mtime == mtime:
             return cached
         body = (self.dir / name).read_bytes()
+        if name == "app.css":
+            # Версия иллюстрации входит в URL и тем самым в версию таблицы стилей.
+            for key in _POSTER:
+                path = f"poster-{key}.webp"
+                ref = f'url("{path}")'.encode()
+                if ref in body:
+                    body = body.replace(ref, f'url("{path}?v={self.get(path).version}")'.encode())
         if name == "app.js":
             body = strip_line_comments(body)
             icons = self.get("icons.svg").version
