@@ -26,7 +26,12 @@
     var hero = el("div", "card hero player-card" + (h.rank && h.rank <= 3 ? " frame frame-" + h.rank : ""));
 
     var top = el("div", "hero-top");
-    top.appendChild(avatar({ id: +playerId, initial: h.initial }, "xl"));
+    var face = avatar({ id: +playerId, initial: h.initial }, "xl");
+    if (d.hot) {
+      face.classList.add("is-hot");
+      face.appendChild(icon("flame", "look-fire"));
+    }
+    top.appendChild(face);
     var who = el("div", "body");
     who.appendChild(el("div", "hero-name", h.name));
     who.appendChild(el("div", "sub", h.subtitle));
@@ -46,6 +51,7 @@
     }
     if (d.card) hero.appendChild(cardStats(d.card, playerId));
 
+    showLook(hero, d, LOOK_COPY);
     if (h.photo_link && !d.empty) hero.appendChild(shareButton("profile", function () { return profileCardBlocks(d); }));
     c.appendChild(hero);
     if (String(playerId) === String(viewerId)) celebrateTitle(h);
@@ -318,19 +324,21 @@
 
   // Личные рекорды, коронный счёт, главный соперник (v2.177.0)
   function personalBlocks(c, p, playerId) {
-    if (p.rival) {
-      var own = String(playerId) === String(viewerId);
-      var r = p.rival;
+    var own = String(playerId) === String(viewerId);
+    function rivalCard(r, title) {
       var card = clickable(el("div", "card rival"), own ? "h2h/" + r.id : "player/" + r.id);
       card.appendChild(avatar(r, "md"));
       var b = el("div", "body");
-      b.appendChild(el("div", "eyebrow", "Главный соперник"));
+      b.appendChild(el("div", "eyebrow", title));
       b.appendChild(el("div", "name", r.name));
       b.appendChild(el("div", "sub", r.meetings + " · последняя " + r.last));
       card.appendChild(b);
       card.appendChild(num("rival-score" + (r.tone ? " tone-" + r.tone : ""), r.score));
       c.appendChild(card);
     }
+    var same = p.difficult && p.rival && p.rival.id === p.difficult.id;
+    if (p.rival) rivalCard(p.rival, same ? "Главный соперник · Неудобный соперник" : "Главный соперник");
+    if (own && p.difficult && !same) rivalCard(p.difficult, "Неудобный соперник");
     if (p.bests.length) {
       var s = section("Личные рекорды");
       p.bests.forEach(function (it) {
@@ -734,6 +742,7 @@
       t.appendChild(el("h2", "group-title", cat.title));
       t.appendChild(el("span", "group-count", cat.value));
       wrap.appendChild(t);
+      if (cat.complete) wrap.appendChild(el("div", "look-complete", "Категория собрана"));
       var grid = el("div", "badges");
       function badgeCell(a) {
         var cell = el("button", "badge-cell");
@@ -838,4 +847,3 @@
     body.appendChild(act);
     body.appendChild(legend(activity));
   }
-

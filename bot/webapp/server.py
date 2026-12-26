@@ -56,8 +56,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.db.models import Player
+from bot.db.models import Player, ProfileLook
 from bot.handlers.photo import ask_photo_from_app
+from bot.services.personal_records import _get_matches_asc
 from bot.utils import get_player
 from bot.webapp import (
     api,
@@ -74,6 +75,7 @@ from bot.webapp import (
     menu,
     payload_cache,
     reactions,
+    showcase,
 )
 from bot.webapp.assets import ASSET_TYPES, Assets, accepts_gzip
 from bot.webapp.auth import WebAppAuthError, init_data_from_header, telegram_id_from_init_data
@@ -515,7 +517,12 @@ async def player(request, session, viewer):
             payload["head"]["photo_link"] = f"https://t.me/{username}?start=photo"
     # v2.177.0: личные рекорды, коронный счёт, главный соперник; в чужом
     # профиле — сразу шанс против него (раньше только на «Ты против …»)
-    payload["personal"] = await api_personal.personal_payload(session, target)
+    own = target.id == viewer.id
+    history = await _get_matches_asc(session, target.id)
+    payload["personal"] = await api_personal.personal_payload(session, target, matches=history, own=own)
+    look = await session.get(ProfileLook, target.id)
+    payload["look"] = showcase.look_payload(look, showcase.choices(target, history), own)
+    payload["hot"] = len(history) >= 3 and all(m.winner_id == target.id for m in history[-3:])
     if target.id != viewer.id and not payload.get("empty"):
         payload["forecast"] = await api._forecast(session, viewer, target)
     return payload
@@ -614,6 +621,19 @@ async def matches(request, session, viewer):
 
 async def notifications(request, session, viewer):
     return api.notifications_payload(viewer)
+
+
+async def profile_look(request, session, viewer):
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return _json_error(400, "Не удалось прочитать запрос.")
+    try:
+        result = await showcase.save_look(session, viewer, body)
+    except OperationalError:
+        await session.rollback()
+        return _json_error(503, "База занята, попробуйте через минуту.")
+    return result if result is not None else _json_error(400, "Не удалось сохранить.")
 
 
 async def notifications_set(request, session, viewer):
@@ -732,6 +752,7 @@ def create_app(bot_token: str, session_factory, bot=None, storage=None) -> web.A
     app.router.add_post("/api/challenge/open", endpoint(challenge_open))
     app.router.add_post("/api/photo/open", endpoint(photo_open))
     app.router.add_post("/api/goals/skill", endpoint(goals_skill))
+    app.router.add_post("/api/profile/look", endpoint(profile_look))
     app.router.add_post("/api/notifications", endpoint(notifications_set))
     app.router.add_post("/api/match/{match_id}/react", endpoint(react))
     app.router.add_static("/static/", STATIC_DIR, show_index=False)

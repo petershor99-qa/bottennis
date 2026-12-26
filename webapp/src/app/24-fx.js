@@ -34,7 +34,11 @@
 
   function appBack() {
     var sheet = document.querySelector(".sheet-wrap");
-    if (sheet) { sheet.remove(); return; }
+    if (sheet) {
+      var exit = sheet.querySelector(".club-sheet .day-arrow");
+      if (exit) exit.click(); else sheet.remove();
+      return;
+    }
     var fallback = backFallback(currentRoute());
     if (!canGoBack(navStack)) { location.replace(fallback); return; }
     var before = location.hash;
@@ -180,4 +184,3 @@
     if (/^match\/\d+$/.test(route)) return skeleton("match");
     return skeleton("list");
   }
-

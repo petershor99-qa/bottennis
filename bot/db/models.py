@@ -55,6 +55,16 @@ class Player(Base):
     )
 
 
+class ProfileLook(Base):
+    """Настройки витрины. Отсутствие записи означает исходный вид профиля."""
+    __tablename__ = "profile_looks"
+
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id"), primary_key=True)
+    frame: Mapped[str]
+    backdrop: Mapped[str]
+    trophies: Mapped[list[str]] = mapped_column(JSON)
+
+
 class Match(Base):
     __tablename__ = "matches"
     # Индексы (v2.143.0): почти каждый экран и дайджест фильтрует матчи по

@@ -75,11 +75,32 @@
     return li;
   }
 
+  function dayStories(d, title) {
+    var cards = [{ kind: "club", title: title, big: String(d.board.matches), big_label: "Матчей",
+      lines: [d.label, "Партий · " + d.board.sets, "Очков · " + d.board.points] }];
+    if (d.hero) cards.push({ kind: "leader", title: "Игрок дня", player: d.hero, big: d.hero.delta,
+      lines: [d.hero.matches, d.hero.record] });
+    if (d.match_of_day) cards.push({ kind: "match", title: "Матч дня", match: d.match_of_day });
+    if (d.discussed && (!d.match_of_day || d.discussed.id !== d.match_of_day.id)) {
+      cards.push({ kind: "match", title: "Матч, который обсуждали", match: d.discussed });
+    }
+    if (d.players.length) cards.push({ kind: "standings", title: "Кто как сыграл",
+      lines: d.players.slice(0, 5).map(function (p) { return p.name + " · " + p.record + " · " + p.delta; }) });
+    return cards;
+  }
+
   function renderDay(c, d, tabs) {
     c.appendChild(header("Итоги", ""));
     c.appendChild(tabs);
     c.appendChild(dayNav(d));
     if (d.empty) { emptyState(c, d.empty); return; }
+    var stories = el("button", "button day-stories", "День в клубе");
+    stories.type = "button";
+    stories.addEventListener("click", function () {
+      var sheet = clubSheet(d.label);
+      storyStage(sheet, { cards: dayStories(d, stories.textContent) });
+    });
+    c.appendChild(stories);
     var dayCols = twoCols(c, false);
     c = dayCols.main;
 
@@ -222,4 +243,3 @@
       c.appendChild(sec);
     });
   }
-
