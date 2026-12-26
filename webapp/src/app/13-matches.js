@@ -100,6 +100,10 @@
 
   function renderVersus(c, d) {
     var card = el("div", "card versus duel-poster");
+    if (d.balanced) {
+      card.classList.add("duel-even");
+      card.appendChild(el("div", "eyebrow", "Равный бой"));
+    }
     var row = el("div", "versus-row");
     var meName = d.pair ? d.me.name : "Ты";   // v2.193.0: пара глазами третьего
     var me = d.pair ? clickable(el("div", "versus-side"), "player/" + d.me.id) : el("div", "versus-side");
@@ -199,4 +203,3 @@
     });
     c.appendChild(s);
   }
-

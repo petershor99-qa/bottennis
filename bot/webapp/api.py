@@ -580,7 +580,9 @@ def achievements_payload(player: Player) -> dict:
             else:
                 items.append({"id": a.id, "name": a.name, "desc": a.desc, "earned": False,
                               "tier": achievement_tier(a.id), "icon": _achievement_icon(a.id)})
+        regular = [a.id for a in achs if not a.hidden]
         categories.append({
+            "complete": bool(regular) and all(key in earned for key in regular),
             "index": i,
             "title": plain(category),
             "value": f"{sum(1 for a in achs if a.id in earned)} из {len(achs)}",
@@ -864,6 +866,7 @@ async def h2h_payload(session: AsyncSession, viewer: Player, opponent: Player, t
         score += f", ничьих {s['draws']}"
     metrics = [{"label": "Счёт встреч", "value": score}]
     if s["wins"] + s["losses"] >= 4 and abs(s["wins"] - s["losses"]) <= 1:
+        base["balanced"] = True
         metrics.append({"label": "Противостояние", "value": "Равный бой"})
     metrics.append({"label": "По партиям", "value": f"{s['my_sets']}–{s['opp_sets']}"})
     if s["streak_desc"]:

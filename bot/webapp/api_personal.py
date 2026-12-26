@@ -74,7 +74,8 @@ def signature_score(matches: list[Match], player_id: int) -> dict | None:
     }
 
 
-def main_rival(matches: list[Match], player_id: int, players: dict[int, Player]) -> dict | None:
+def main_rival(matches: list[Match], player_id: int, players: dict[int, Player],
+               *, difficult: bool = False) -> dict | None:
     """Главный соперник — с кем больше всего встреч (при равенстве — с кем играл
     позже). Счёт встреч и дата последней."""
     met: dict[int, dict] = {}
@@ -85,9 +86,12 @@ def main_rival(matches: list[Match], player_id: int, players: dict[int, Player])
         row["last"] = m.completed_at
         key = "d" if m.winner_id is None else ("w" if m.winner_id == player_id else "l")
         row[key] += 1
+    if difficult:
+        met = {k: r for k, r in met.items() if r["n"] >= 5 and 2 * r["l"] > r["n"]}
     if not met:
         return None
-    opp_id = max(met, key=lambda pid: (met[pid]["n"], met[pid]["last"] or datetime.min))
+    opp_id = max(met, key=lambda pid: (met[pid]["l"] / met[pid]["n"] if difficult else 0,
+                                       met[pid]["n"], met[pid]["last"] or datetime.min))
     if opp_id not in players:
         return None
     row = met[opp_id]
@@ -173,8 +177,10 @@ def best_day(matches: list[Match], player_id: int) -> dict | None:
             "note": _ru_plural(n, "матч", "матча", "матчей") + " · " + _ru_plural(wins, "победа", "победы", "побед")}
 
 
-async def personal_payload(session: AsyncSession, player: Player) -> dict:
-    matches = await _get_matches_asc(session, player.id)
+async def personal_payload(session: AsyncSession, player: Player, *, matches: list[Match] | None = None,
+                           own: bool = False) -> dict:
+    if matches is None:
+        matches = await _get_matches_asc(session, player.id)
     if not matches:
         return {"bests": [], "signature": None, "rival": None, "best_day": None}
     dates: dict[str, tuple] = {}
@@ -191,5 +197,8 @@ async def personal_payload(session: AsyncSession, player: Player) -> dict:
             item["date"] = _msk_date(known[1], "%d.%m.%y")
         bests.append(item)
     players = {p.id: p for p in (await session.execute(select(Player))).scalars()}
-    return {"bests": bests, "signature": signature_score(matches, player.id),
+    data = {"bests": bests, "signature": signature_score(matches, player.id),
             "rival": main_rival(matches, player.id, players), "best_day": best_day(matches, player.id)}
+    if own:
+        data["difficult"] = main_rival(matches, player.id, players, difficult=True)
+    return data

@@ -192,6 +192,10 @@
     c.appendChild(nav);
     if (d.empty) { emptyState(c, d.empty); return; }
 
+    storyStage(c, d);
+  }
+
+  function storyStage(c, d) {
     var stage = el("div", "story");
     var bars = el("div", "story-bars");
     d.cards.forEach(function () { var b = el("i"); b.appendChild(el("b")); bars.appendChild(b); });

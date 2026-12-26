@@ -338,3 +338,16 @@ test("snowSeason: снег с 1 декабря по 10 января", () => {
   assert.equal(app.snowSeason(new Date(2027, 0, 11)), false);
   assert.equal(app.snowSeason(new Date(2026, 5, 15)), false);
 });
+
+test("Финиш с разницей два очка только после равного счёта по партиям", () => {
+  const close = {a: 15, b: 13}, left = {a: 11, b: 4}, right = {a: 7, b: 11};
+  const check = (sets, winner = "a") => app.isPhotoFinish({sets, winner});
+  assert.equal(check([left, right, close]), true);
+  assert.equal(check([left, right, left, right, {a: 9, b: 11}], "b"), true);
+  assert.equal(check([left, right, left]), false);
+  assert.equal(check([left, left, close]), false);
+  assert.equal(check([left, right, close], "b"), false);
+  assert.equal(check([left, right], null), false);
+  assert.equal(check([close]), false);
+  assert.equal(check([]), false);
+});
