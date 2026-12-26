@@ -110,6 +110,29 @@
     });
   }
 
+  function isPhotoFinish(d) {
+    var last = d.sets[d.sets.length - 1];
+    if (!d.winner || d.sets.length < 3 || Math.abs(last.a - last.b) !== 2) return false;
+    if ((last.a > last.b ? "a" : "b") !== d.winner) return false;
+    var before = d.sets.slice(0, -1);
+    return before.filter(function (s) { return s.a > s.b; }).length * 2 === before.length;
+  }
+
+  function finishBlocks(d) {
+    var last = d.sets[d.sets.length - 1];
+    var banner = { h: 302, draw: function (g, y) {
+      g.fillStyle = "#ac4033";
+      g.fillRect(CARD.pad, y, CARD.W - 2 * CARD.pad, 250);
+      for (var i = 0; i < 24; i++) {
+        g.fillStyle = i % 2 ? "#182839" : "#fcf1d8";
+        g.fillRect(CARD.pad + i * 39, y + 250, 39, 20);
+      }
+      cardText(g, last.a + " : " + last.b, CARD.W / 2, y + 186, 168, 800, "#fff5db", "center");
+    } };
+    return [titleBlock("Фотофиниш", d.date), banner, lineBlock(d.a.name + " — " + d.b.name, CARD.text, 46)]
+      .concat(matchCardBlocks(d).slice(2));
+  }
+
   function matchCardBlocks(d) {
     var aSets = d.sets.filter(function (x) { return x.a > x.b; }).length;
     var blocks = [titleBlock(d.a.name + " — " + d.b.name, d.date),
@@ -198,6 +221,16 @@
     if (replay) replaySets(card, rows, aNum, bNum, d);
     winnerJump(row, d, replay);
 
+    if (isPhotoFinish(d)) {
+      var finish = el("button", "button photo-finish", "Фотофиниш");
+      finish.type = "button";
+      finish.addEventListener("click", function () {
+        var preview = clubSheet(finish.textContent);
+        preview.appendChild(cardCanvas(finishBlocks(d)));
+        preview.appendChild(shareButton("match", function () { return finishBlocks(d); }));
+      });
+      c.appendChild(finish);
+    }
     if (d.reason || d.report) {
       var story = el("div", "card");
       if (d.reason) story.appendChild(el("div", "eyebrow", d.reason));
@@ -217,4 +250,3 @@
     share.appendChild(shareButton("match", function () { return matchCardBlocks(d); }));
     c.appendChild(share);
   }
-

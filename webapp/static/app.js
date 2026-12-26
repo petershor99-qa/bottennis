@@ -14,7 +14,7 @@
       matchesWord: matchesWord, screenName: screenName, splitNumber: splitNumber, badgeClass: badgeClass,
       parseLaunchParams: parseLaunchParams, isColorDark: isColorDark,
       filterMatches: filterMatches, recordLine: recordLine, compactDate: compactDate,
-      toggledReactions: toggledReactions, matchMood: matchMood, tapGuard: tapGuard, chipSets: chipSets, isPhoneClient: isPhoneClient, replayTiming: replayTiming, ballHeight: ballHeight,
+      toggledReactions: toggledReactions, matchMood: matchMood, isPhotoFinish: isPhotoFinish, tapGuard: tapGuard, chipSets: chipSets, isPhoneClient: isPhoneClient, replayTiming: replayTiming, ballHeight: ballHeight,
       nextNav: nextNav, sparkPoints: sparkPoints, odometerDigits: odometerDigits, raceOrder: raceOrder,
       edgeProgress: edgeProgress, isRootRoute: isRootRoute, playerFromRoute: playerFromRoute,
       reignClock: reignClock, throneChange: throneChange, timelineShares: timelineShares, thinPoints: thinPoints, isOpaqueScriptError: isOpaqueScriptError, selfVersusTarget: selfVersusTarget, goalsFresh: goalsFresh, desktopFullscreenDefault: desktopFullscreenDefault, deltaTone: deltaTone, relaunchRoute: relaunchRoute, canGoBack: canGoBack, errorView: errorView, backFallback: backFallback, snowSeason: snowSeason
@@ -42,7 +42,6 @@
   var SVG = "http://www.w3.org/2000/svg";
   var renderToken = 0;
   var viewerId = null;
-
   // ── Тема, вибрация ─────────────────────────────────────────────────────────
   // Параметры запуска из адреса: «#tgWebAppData=…&tgWebAppVersion=…» -> объект.
   // Разбор как у telegram-web-app.js; адрес-маршрут «#/rating» — пустой объект.
@@ -1485,7 +1484,12 @@
     var hero = el("div", "card hero player-card" + (h.rank && h.rank <= 3 ? " frame frame-" + h.rank : ""));
 
     var top = el("div", "hero-top");
-    top.appendChild(avatar({ id: +playerId, initial: h.initial }, "xl"));
+    var face = avatar({ id: +playerId, initial: h.initial }, "xl");
+    if (d.hot) {
+      face.classList.add("is-hot");
+      face.appendChild(icon("flame", "look-fire"));
+    }
+    top.appendChild(face);
     var who = el("div", "body");
     who.appendChild(el("div", "hero-name", h.name));
     who.appendChild(el("div", "sub", h.subtitle));
@@ -1505,6 +1509,7 @@
     }
     if (d.card) hero.appendChild(cardStats(d.card, playerId));
 
+    showLook(hero, d, LOOK_COPY);
     if (h.photo_link && !d.empty) hero.appendChild(shareButton("profile", function () { return profileCardBlocks(d); }));
     c.appendChild(hero);
     if (String(playerId) === String(viewerId)) celebrateTitle(h);
@@ -1777,19 +1782,21 @@
 
   // Личные рекорды, коронный счёт, главный соперник (v2.177.0)
   function personalBlocks(c, p, playerId) {
-    if (p.rival) {
-      var own = String(playerId) === String(viewerId);
-      var r = p.rival;
+    var own = String(playerId) === String(viewerId);
+    function rivalCard(r, title) {
       var card = clickable(el("div", "card rival"), own ? "h2h/" + r.id : "player/" + r.id);
       card.appendChild(avatar(r, "md"));
       var b = el("div", "body");
-      b.appendChild(el("div", "eyebrow", "Главный соперник"));
+      b.appendChild(el("div", "eyebrow", title));
       b.appendChild(el("div", "name", r.name));
       b.appendChild(el("div", "sub", r.meetings + " · последняя " + r.last));
       card.appendChild(b);
       card.appendChild(num("rival-score" + (r.tone ? " tone-" + r.tone : ""), r.score));
       c.appendChild(card);
     }
+    var same = p.difficult && p.rival && p.rival.id === p.difficult.id;
+    if (p.rival) rivalCard(p.rival, same ? "Главный соперник · Неудобный соперник" : "Главный соперник");
+    if (own && p.difficult && !same) rivalCard(p.difficult, "Неудобный соперник");
     if (p.bests.length) {
       var s = section("Личные рекорды");
       p.bests.forEach(function (it) {
@@ -2193,6 +2200,7 @@
       t.appendChild(el("h2", "group-title", cat.title));
       t.appendChild(el("span", "group-count", cat.value));
       wrap.appendChild(t);
+      if (cat.complete) wrap.appendChild(el("div", "look-complete", "Категория собрана"));
       var grid = el("div", "badges");
       function badgeCell(a) {
         var cell = el("button", "badge-cell");
@@ -2297,7 +2305,6 @@
     body.appendChild(act);
     body.appendChild(legend(activity));
   }
-
   // ── Матчи, «ты против него» ────────────────────────────────────────────────
   var RESULT_WORDS = { w: "Победа", l: "Поражение", d: "Ничья" };
 
@@ -2400,6 +2407,10 @@
 
   function renderVersus(c, d) {
     var card = el("div", "card versus duel-poster");
+    if (d.balanced) {
+      card.classList.add("duel-even");
+      card.appendChild(el("div", "eyebrow", "Равный бой"));
+    }
     var row = el("div", "versus-row");
     var meName = d.pair ? d.me.name : "Ты";   // v2.193.0: пара глазами третьего
     var me = d.pair ? clickable(el("div", "versus-side"), "player/" + d.me.id) : el("div", "versus-side");
@@ -2499,7 +2510,6 @@
     });
     c.appendChild(s);
   }
-
   // ── Разделы клуба ──────────────────────────────────────────────────────────
   function clubMatchRow(m) {
     var li = m.id ? clickable(el("li", "row"), "match/" + m.id) : el("li", "row");
@@ -3435,11 +3445,32 @@
     return li;
   }
 
+  function dayStories(d, title) {
+    var cards = [{ kind: "club", title: title, big: String(d.board.matches), big_label: "Матчей",
+      lines: [d.label, "Партий · " + d.board.sets, "Очков · " + d.board.points] }];
+    if (d.hero) cards.push({ kind: "leader", title: "Игрок дня", player: d.hero, big: d.hero.delta,
+      lines: [d.hero.matches, d.hero.record] });
+    if (d.match_of_day) cards.push({ kind: "match", title: "Матч дня", match: d.match_of_day });
+    if (d.discussed && (!d.match_of_day || d.discussed.id !== d.match_of_day.id)) {
+      cards.push({ kind: "match", title: "Матч, который обсуждали", match: d.discussed });
+    }
+    if (d.players.length) cards.push({ kind: "standings", title: "Кто как сыграл",
+      lines: d.players.slice(0, 5).map(function (p) { return p.name + " · " + p.record + " · " + p.delta; }) });
+    return cards;
+  }
+
   function renderDay(c, d, tabs) {
     c.appendChild(header("Итоги", ""));
     c.appendChild(tabs);
     c.appendChild(dayNav(d));
     if (d.empty) { emptyState(c, d.empty); return; }
+    var stories = el("button", "button day-stories", "День в клубе");
+    stories.type = "button";
+    stories.addEventListener("click", function () {
+      var sheet = clubSheet(d.label);
+      storyStage(sheet, { cards: dayStories(d, stories.textContent) });
+    });
+    c.appendChild(stories);
     var dayCols = twoCols(c, false);
     c = dayCols.main;
 
@@ -3582,7 +3613,6 @@
       c.appendChild(sec);
     });
   }
-
   // ── Когда играют (v2.170.0) ────────────────────────────────────────────────
   function renderWhen(c, d, who) {
     c.appendChild(header(d.title, [d.period, d.total].filter(Boolean).join(" · ")));
@@ -3819,6 +3849,29 @@
     });
   }
 
+  function isPhotoFinish(d) {
+    var last = d.sets[d.sets.length - 1];
+    if (!d.winner || d.sets.length < 3 || Math.abs(last.a - last.b) !== 2) return false;
+    if ((last.a > last.b ? "a" : "b") !== d.winner) return false;
+    var before = d.sets.slice(0, -1);
+    return before.filter(function (s) { return s.a > s.b; }).length * 2 === before.length;
+  }
+
+  function finishBlocks(d) {
+    var last = d.sets[d.sets.length - 1];
+    var banner = { h: 302, draw: function (g, y) {
+      g.fillStyle = "#ac4033";
+      g.fillRect(CARD.pad, y, CARD.W - 2 * CARD.pad, 250);
+      for (var i = 0; i < 24; i++) {
+        g.fillStyle = i % 2 ? "#182839" : "#fcf1d8";
+        g.fillRect(CARD.pad + i * 39, y + 250, 39, 20);
+      }
+      cardText(g, last.a + " : " + last.b, CARD.W / 2, y + 186, 168, 800, "#fff5db", "center");
+    } };
+    return [titleBlock("Фотофиниш", d.date), banner, lineBlock(d.a.name + " — " + d.b.name, CARD.text, 46)]
+      .concat(matchCardBlocks(d).slice(2));
+  }
+
   function matchCardBlocks(d) {
     var aSets = d.sets.filter(function (x) { return x.a > x.b; }).length;
     var blocks = [titleBlock(d.a.name + " — " + d.b.name, d.date),
@@ -3907,6 +3960,16 @@
     if (replay) replaySets(card, rows, aNum, bNum, d);
     winnerJump(row, d, replay);
 
+    if (isPhotoFinish(d)) {
+      var finish = el("button", "button photo-finish", "Фотофиниш");
+      finish.type = "button";
+      finish.addEventListener("click", function () {
+        var preview = clubSheet(finish.textContent);
+        preview.appendChild(cardCanvas(finishBlocks(d)));
+        preview.appendChild(shareButton("match", function () { return finishBlocks(d); }));
+      });
+      c.appendChild(finish);
+    }
     if (d.reason || d.report) {
       var story = el("div", "card");
       if (d.reason) story.appendChild(el("div", "eyebrow", d.reason));
@@ -3926,7 +3989,6 @@
     share.appendChild(shareButton("match", function () { return matchCardBlocks(d); }));
     c.appendChild(share);
   }
-
 
   // ── Летопись и счета клуба (v2.177.0) ──────────────────────────────────────
   function renderChronicle(c, d) {
@@ -4121,6 +4183,10 @@
     c.appendChild(nav);
     if (d.empty) { emptyState(c, d.empty); return; }
 
+    storyStage(c, d);
+  }
+
+  function storyStage(c, d) {
     var stage = el("div", "story");
     var bars = el("div", "story-bars");
     d.cards.forEach(function () { var b = el("i"); b.appendChild(el("b")); bars.appendChild(b); });
@@ -4808,7 +4874,11 @@
 
   function appBack() {
     var sheet = document.querySelector(".sheet-wrap");
-    if (sheet) { sheet.remove(); return; }
+    if (sheet) {
+      var exit = sheet.querySelector(".club-sheet .day-arrow");
+      if (exit) exit.click(); else sheet.remove();
+      return;
+    }
     var fallback = backFallback(currentRoute());
     if (!canGoBack(navStack)) { location.replace(fallback); return; }
     var before = location.hash;
@@ -4954,7 +5024,6 @@
     if (/^match\/\d+$/.test(route)) return skeleton("match");
     return skeleton("list");
   }
-
   // ── Новое (v2.183.0): «Кто с кем», цифры-табло рейтинга, полноэкранный
   // «Твой месяц», мячик «потяни, чтобы обновить».
 
@@ -5298,6 +5367,174 @@
         (isMonth ? monthStar.delta : weekStar.delta), "");
     });
     return b;
+  }
+  var LOOK_COPY = {
+    title: "Оформление профиля", frame: "Рамка", backdrop: "Фон", default: "По умолчанию",
+    bronze: "Бронза", gold: "Золото", gym: "Спортзал", wood: "Паркет",
+    bronzeGoal: "1 победа", goldGoal: "10 побед", gymGoal: "5 матчей", woodGoal: "20 матчей",
+    shelf: "Витрина трофеев", hint: "Выбери до трёх достижений", pinned: "На витрине",
+    save: "Сохранить", cancel: "Отмена", error: "Не удалось сохранить. Попробуй ещё раз."
+  };
+
+  function clubSheet(title) {
+    var opener = document.activeElement;
+    var wrap = el("div", "sheet-wrap club-overlay");
+    var box = el("div", "sheet club-sheet");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", title);
+    var exit = el("button", "day-arrow", "×");
+    exit.type = "button";
+    exit.setAttribute("aria-label", "Закрыть");
+    function close() {
+      if (box.inert) return;
+      wrap.remove();
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+      if (tg && tg.BackButton && currentRoute() === "player/" + viewerId) tg.BackButton.hide();
+    }
+    exit.addEventListener("click", close);
+    wrap.addEventListener("click", function (e) { if (e.target === wrap) close(); });
+    wrap.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+    var head = el("div", "pair-top");
+    head.appendChild(el("div", "sheet-title", title));
+    head.appendChild(exit);
+    box.appendChild(head);
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    if (tg && tg.BackButton) tg.BackButton.show();
+    exit.focus();
+    return box;
+  }
+
+  function trophyButton(a, cls) {
+    var b = el("button", cls);
+    b.type = "button";
+    var medal = el("div", "badge badge-sm " + badgeClass(a));
+    medal.appendChild(useIcon(a.icon));
+    b.appendChild(medal);
+    b.appendChild(el("span", "", a.name));
+    return b;
+  }
+
+  function showLook(hero, d, copy) {
+    var look = d.look;
+    if (!look) return;
+    hero.classList.add("look-" + look.backdrop);
+    hero.querySelector(".hero-top .avatar").classList.add("look-" + look.frame);
+    if (look.trophies.length) {
+      var shelf = el("div", "trophy-case");
+      shelf.appendChild(el("div", "eyebrow", copy.shelf));
+      var grid = el("div", "look-grid");
+      look.trophies.forEach(function (a) {
+        var b = trophyButton(a, "look-trophy");
+        b.addEventListener("click", function () { achievementSheet(a); });
+        grid.appendChild(b);
+      });
+      shelf.appendChild(grid);
+      hero.appendChild(shelf);
+    }
+    if (!look.options) return;
+    var edit = el("button", "button button-quiet look-edit", copy.title);
+    edit.type = "button";
+    edit.addEventListener("click", function () { editLook(d, copy); });
+    hero.appendChild(edit);
+  }
+
+  function editLook(d, copy) {
+    var look = d.look, opt = look.options;
+    var draft = { frame: look.frame, backdrop: look.backdrop, trophies: look.trophies.map(function (a) { return a.id; }) };
+    var box = clubSheet(copy.title);
+    var preview = el("div");
+    box.appendChild(preview);
+    function paint() {
+      preview.className = "look-preview look-" + draft.backdrop;
+      preview.textContent = "";
+      var face = avatar({ id: viewerId, initial: d.head.initial }, "lg");
+      face.classList.add("look-" + draft.frame);
+      preview.appendChild(face);
+    }
+    paint();
+    function pick(field, keys, available) {
+      box.appendChild(el("div", "name", copy[field]));
+      var grid = el("div", "look-grid look-" + field);
+      keys.forEach(function (key) {
+        var b = el("button", "look-choice", copy[key]);
+        b.type = "button";
+        b.disabled = available.indexOf(key) < 0;
+        if (b.disabled) b.appendChild(el("span", "sub", copy[key + "Goal"]));
+        b.setAttribute("aria-pressed", draft[field] === key);
+        b.addEventListener("click", function () {
+          draft[field] = key;
+          [].forEach.call(grid.children, function (x) { x.setAttribute("aria-pressed", x === b); });
+          paint();
+          haptic("select");
+        });
+        grid.appendChild(b);
+      });
+      box.appendChild(grid);
+    }
+    pick("frame", ["default", "bronze", "gold"], opt.frames);
+    pick("backdrop", ["default", "gym", "wood"], opt.backdrops);
+    var ids = draft.trophies;
+    if (opt.badges.length) {
+      box.appendChild(el("div", "name", copy.shelf));
+      box.appendChild(el("p", "sub", copy.hint));
+      var list = el("div", "look-grid look-badges");
+      var update = function () {
+        [].forEach.call(list.children, function (btn, index) {
+          var chosen = ids.indexOf(opt.badges[index].id) >= 0;
+          btn.setAttribute("aria-pressed", chosen);
+          btn.disabled = !chosen && ids.length >= 3;
+          btn.setAttribute("aria-label", opt.badges[index].name + (chosen ? " · " + copy.pinned : ""));
+        });
+      };
+      opt.badges.forEach(function (a) {
+        var b = trophyButton(a, "look-choice");
+        b.addEventListener("click", function () {
+          var i = ids.indexOf(a.id);
+          if (i >= 0) ids.splice(i, 1); else if (ids.length < 3) ids.push(a.id);
+          update();
+          haptic("select");
+        });
+        list.appendChild(b);
+      });
+      update();
+      box.appendChild(list);
+    }
+    var warn = el("div", "tone-loss");
+    warn.setAttribute("role", "alert");
+    var actions = el("div", "look-actions");
+    var cancel = el("button", "button button-quiet", copy.cancel);
+    var save = el("button", "button look-save", copy.save);
+    cancel.type = save.type = "button";
+    var close = box.querySelector(".day-arrow");
+    cancel.addEventListener("click", function () { close.click(); });
+    save.addEventListener("click", function () {
+      box.inert = true;
+      warn.textContent = "";
+      post("profile/look", draft).then(function (saved) {
+        box.inert = false;
+        d.look = saved;
+        delete apiCache["player/" + viewerId];
+        if (box.isConnected) close.click();
+        if (shell && shell.data === d && shell.hero.isConnected) {
+          var holder = el("div");
+          profileHero(holder, d, viewerId);
+          var fresh = holder.firstChild;
+          if (shell.hero.classList.contains("compact")) fresh.classList.add("compact");
+          shell.hero.replaceWith(fresh);
+          shell.hero = fresh;
+        }
+      }, function () {
+        box.inert = false;
+        save.focus({ preventScroll: true });
+        warn.textContent = copy.error;
+        warn.scrollIntoView({ block: "nearest" });
+      });
+    });
+    actions.appendChild(cancel);
+    actions.appendChild(save);
+    box.appendChild(warn);
+    box.appendChild(actions);
   }
   // ── Маршруты ───────────────────────────────────────────────────────────────
   // [шаблон адреса, вкладка снизу, загрузка данных, отрисовка]

@@ -100,6 +100,9 @@ class Assets:
             return cached
         body = (self.dir / name).read_bytes()
         if name == "app.css":
+            # В исходнике остаются пояснения к макетам. Удаляем только целые
+            # строки комментариев, не меняя селекторы и значения свойств.
+            body = re.sub(rb"(?m)^[ \t]*/\*(?:[^*]|\*(?!/))*\*/[ \t]*\r?\n", b"", body)
             # Версия иллюстрации входит в URL и тем самым в версию таблицы стилей.
             for key in _POSTER:
                 path = f"poster-{key}.webp"

@@ -1476,7 +1476,7 @@ html.has-fs-toggle .screen-head { padding-right: 40px; }
 .badge-cell .badge-bronze, .sheet .badge-bronze { background-image:url("poster-bronze.webp"); }
 .badge-cell .badge:is(.badge-gold,.badge-silver,.badge-bronze), .sheet .badge:is(.badge-gold,.badge-silver,.badge-bronze) {
   background-size:114%; background-position:center; background-color:transparent; color:#fff0d5; }
-.badge-cell .badge-earned, .sheet .badge-earned { background:#1b3249; color:#ffedc5; clip-path:polygon(50% 0,94% 24%,94% 76%,50% 100%,6% 76%,6% 24%); }
+.badge-cell .badge-earned, .sheet .badge-earned, .look-trophy .badge-earned { background:#1b3249; color:#ffedc5; clip-path:polygon(50% 0,94% 24%,94% 76%,50% 100%,6% 76%,6% 24%); }
 .badge-cell .badge { width:60px; height:60px; }
 .badge-cell .badge-name { color:var(--text); font-size:13px; }
 .duel-poster { background:linear-gradient(#10161755,#101617a8),url("poster-gym.webp") center/cover; }
@@ -1510,3 +1510,38 @@ html.has-fs-toggle .screen-head { padding-right: 40px; }
   .profile-tabs::after { transition:transform .22s cubic-bezier(.2,.7,.25,1); }
   .poster-stand { animation:stand-rise .55s ease-out both; }
 }
+
+/* Витрина профиля и открытки клуба */
+.club-overlay { justify-content:center; z-index:40; }
+.club-sheet { max-width:510px; padding:0 16px calc(16px + env(safe-area-inset-bottom)); overscroll-behavior:contain; }
+.club-sheet > .pair-top { position:sticky; top:0; z-index:3; padding:8px 0; background:var(--card); }
+.club-sheet .sheet-title { font-size:18px; margin:0; text-align:left; }
+.club-sheet canvas { display:block; width:100%; max-height:58vh; object-fit:contain; }
+.club-sheet .story-card { min-height:min(420px,60vh); overflow-wrap:anywhere; background:var(--bg); }
+.club-sheet .story-club { background:linear-gradient(#14243aca,#101c2bee),url("poster-gym.webp") center/cover; color:#fff5da; --accent:#ffab92; --hint:#f8e8ce; --text:#fff5da; }
+.club-sheet .story-hint { color:var(--hint); }
+.day-stories, .photo-finish { margin:12px 0; }
+.duel-even .eyebrow { text-align:center; letter-spacing:.12em; color:#ffdf9a; margin-bottom:12px; }
+.duel-even { box-shadow:inset 0 0 0 2px #c49350; }
+.look-fire { position:absolute; left:-6px; top:-5px; background:#ab3826; color:#ffe7ae; border:2px solid #ffd18b;
+  width:24px; height:24px; border-radius:50%; padding:2px; }
+.look-gym { background:linear-gradient(90deg,#091c30ef,#10213897),url("poster-gym.webp") center/cover; }
+.look-wood { background:linear-gradient(110deg,#301914da,#6239216e),repeating-linear-gradient(45deg,#8b5034 0 12px,#663e2c 12px 14px,#9e6946 14px 26px,#73452e 26px 28px); }
+.player-card .hero-top .avatar.look-gold,.look-preview .avatar.look-gold { outline:3px double #ffdb73; outline-offset:3px; box-shadow:0 0 0 2px #b98023; }
+.player-card .hero-top .avatar.look-bronze,.look-preview .avatar.look-bronze { outline:3px solid #d88e61; outline-offset:2px; box-shadow:0 0 0 1px #ffdfb6; }
+.look-preview { display:flex; justify-content:center; padding:16px; border-radius:12px; }
+.look-preview.look-default { background:#192b3f; }
+.look-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.look-choice,.look-trophy { min-height:48px; border:0; background:var(--soft); color:var(--text); font:600 13px var(--font); padding:7px 3px; border-radius:10px; overflow-wrap:anywhere; }
+.look-choice[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent); color:var(--accent); }
+.look-choice[aria-pressed=true]::before { content:"✓ "; }
+.look-choice:disabled { opacity:.64; }
+.look-choice .sub { display:block; font-size:11px; }
+.look-trophy .badge,.look-choice .badge { display:grid; margin:0 auto 5px; }
+.look-actions { display:flex; gap:8px; position:sticky; bottom:0; background:var(--card); padding:10px 0; }
+.look-edit { margin-top:8px; }
+.player-card.compact .look-edit,.player-card.compact .trophy-case { display:none; }
+.trophy-case { margin-top:12px; }
+.trophy-case .eyebrow,.club-sheet .name { margin:12px 0 8px; }
+.look-complete { display:inline-block; padding:4px 8px; color:var(--text); background:var(--soft); border-radius:6px; font-size:13px; font-weight:700; margin-bottom:8px; }
+.player-card .look-edit { background:#ffffff20; color:#fff3dc; }
