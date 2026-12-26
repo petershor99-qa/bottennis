@@ -7,6 +7,7 @@
   };
 
   function clubSheet(title) {
+    var opener = document.activeElement;
     var wrap = el("div", "sheet-wrap club-overlay");
     var box = el("div", "sheet club-sheet");
     box.setAttribute("role", "dialog");
@@ -17,6 +18,7 @@
     function close() {
       if (box.inert) return;
       wrap.remove();
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
       if (tg && tg.BackButton && currentRoute() === "player/" + viewerId) tg.BackButton.hide();
     }
     exit.addEventListener("click", close);
@@ -153,8 +155,9 @@
           shell.hero = fresh;
         }
       }, function () {
-        warn.textContent = copy.error;
         box.inert = false;
+        save.focus({ preventScroll: true });
+        warn.textContent = copy.error;
         warn.scrollIntoView({ block: "nearest" });
       });
     });
