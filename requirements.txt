@@ -6,3 +6,6 @@ greenlet>=3.0
 aiosqlite==0.22.1
 python-dotenv==1.2.4
 apscheduler==3.11.3
+# Минимальные исправления для проверки TLS и обработки HTTP.
+certifi==2026.11.20
+multidict==6.9.1
