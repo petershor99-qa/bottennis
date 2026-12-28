@@ -6,19 +6,23 @@ on:
   pull_request:
     branches: [main, develop]
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 2
       - name: Choose test scope
         id: scope
         run: python3 scripts/ci_scope.py >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
           cache: pip
@@ -53,13 +57,14 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 2
       - name: Choose test scope
         id: scope
         run: python3 scripts/ci_scope.py >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         if: steps.scope.outputs.scope != 'docs'
         with:
           python-version: "3.13"
@@ -87,15 +92,16 @@ jobs:
     # CLAUDE.md "Известные ограничения". Пока просто держит отчёт видимым в
     # каждом прогоне CI, не мешая мержу.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 2
       - name: Choose test scope
         id: scope
         run: python3 scripts/ci_scope.py >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         if: steps.scope.outputs.scope != 'docs'
         with:
           python-version: "3.13"
@@ -115,15 +121,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 2
       - name: Choose test scope
         id: scope
         run: python3 scripts/ci_scope.py >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
           cache: pip
@@ -155,6 +162,8 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
+    permissions: {}
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     needs: [lint, pytest]
     # Только при пуше в main (т.е. после мержа PR develop→main) и только если
@@ -163,43 +172,56 @@ jobs:
 
     steps:
       - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            set -e
-            cd /opt/bottennis
-            if ! git pull --ff-only; then
-              echo "::error::git pull --ff-only упал — деплой остановлен, на проде осталась предыдущая версия"
-              exit 1
-            fi
-            if ! /opt/bottennis/.venv/bin/pip install -r requirements.txt; then
-              echo "::error::pip install упал — деплой остановлен, зависимости не обновлены, сервис не перезапущен"
-              exit 1
-            fi
-            systemctl restart bottennis
-            sleep 10
-            if ! systemctl is-active --quiet bottennis; then
-              echo "::error::bottennis.service не активен после рестарта"
-              journalctl -u bottennis --no-pager -n 30
-              exit 1
-            fi
-            echo "bottennis.service активен."
-            # v2.174.0: приложение (если включено) отвечает страницей с версией скрипта —
-            # ловит падение веб-части при живом боте
-            if grep -qE '^WEBAPP_URL=.+' .env; then
-              PORT=$(grep -E '^WEBAPP_PORT=' .env | cut -d= -f2 | tr -d '"[:space:]')
-              PORT=${PORT:-8081}
-              if ! curl -fsS --retry 5 --retry-delay 2 --retry-connrefused "http://127.0.0.1:${PORT}/" | grep -q 'static/app.js?v='; then
-                echo "::error::Mini App не отвечает на 127.0.0.1:${PORT} после рестарта"
-                journalctl -u bottennis --no-pager -n 30
-                exit 1
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > "$dir/key"
+          printf 'bottennis-prod %s\n' "$VPS_HOST_KEY" > "$dir/known_hosts"
+          unset VPS_SSH_KEY
+          ssh -F /dev/null -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o HostKeyAlias=bottennis-prod \
+            -o UserKnownHostsFile="$dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=15 -o LogLevel=ERROR "$VPS_USER@$VPS_HOST" \
+            bash -se -- "$GITHUB_SHA" <<'REMOTE'
+          set -euo pipefail
+          cd /opt/bottennis
+          git fetch -q origin main
+          test "$(git rev-parse FETCH_HEAD)" = "$1"
+          git merge -q --ff-only "$1"
+          test "$(git rev-parse HEAD)" = "$1"
+          .venv/bin/python -m pip install --quiet --upgrade pip==26.3.1
+          .venv/bin/python -m pip install --quiet -r requirements.txt
+          .venv/bin/python -m pip check
+          systemctl restart bottennis
+          sleep 10
+          systemctl is-active --quiet bottennis
+          if grep -qE '^WEBAPP_URL=.+' .env; then
+            port=$(sed -n 's/^WEBAPP_PORT=//p' .env | tr -d '"[:space:]')
+            port=${port:-8081}
+            [[ "$port" =~ ^[0-9]+$ ]]
+            ready=false
+            for attempt in {1..31}; do
+              if html=$(curl -fs --max-time 3 "http://127.0.0.1:$port/") && [[ "$html" == *'static/app.js?v='* ]]; then
+                ready=true
+                break
               fi
-              echo "Mini App отвечает."
+              sleep 2
+            done
+            if [[ "$ready" != true ]]; then
+              echo "::error::Mini App не ответила после перезапуска"
+              exit 1
             fi
-            journalctl -u bottennis --no-pager -n 30
+          fi
+          systemctl is-active --quiet bottennis
+          REMOTE
 
   release:
     runs-on: ubuntu-latest
@@ -209,7 +231,9 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Extract version and notes from RELEASE_NOTES.md
         id: extract
